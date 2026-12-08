@@ -1,26 +1,175 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  /* Brand palette */
+  --citrus: #ffa62b;
+  --sea-breeze: #86c5ff;
+  --amalfi: #2e5aa7;
+  --cream: #f8e6a0;
+  --navy: #0f3473; /* logo navy */
+
+  /* Neutrals */
+  --background: #fcfbf7;
+  --surface: #ffffff;
+  --foreground: #172033;
+  --muted: #667085;
+  --border: #e7e5df;
+  --surface-muted: #f4f2ec;
 }
 
 @theme inline {
+  --color-citrus: var(--citrus);
+  --color-citrus-strong: #f29511;
+  --color-citrus-soft: #fff1dc;
+  --color-sea: var(--sea-breeze);
+  --color-sea-soft: #e8f3ff;
+  --color-amalfi: var(--amalfi);
+  --color-amalfi-strong: #244884;
+  --color-amalfi-soft: #eaf0fa;
+  --color-cream: var(--cream);
+  --color-navy: var(--navy);
+  --color-cream-soft: #fcf5da;
+
   --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-surface: var(--surface);
+  --color-ink: var(--foreground);
+  --color-ink-soft: #344054;
+  --color-muted: var(--muted);
+  --color-line: var(--border);
+  --color-line-strong: #d6d3ca;
+  --color-mist: var(--surface-muted);
+
+  --color-success: #067647;
+  --color-success-soft: #ecfdf3;
+  --color-danger: #b42318;
+  --color-danger-soft: #fef3f2;
+
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+
+  --radius-card: 12px;
+  --shadow-card: 0 1px 2px rgb(23 32 51 / 0.04);
+  --shadow-raised: 0 30px 60px -30px rgb(23 32 51 / 0.22), 0 12px 28px -16px rgb(23 32 51 / 0.12);
+
+  --animate-fade-up: fade-up 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  --animate-shimmer: shimmer 1.6s linear infinite;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+@keyframes shimmer {
+  from {
+    background-position: -200% 0;
+  }
+  to {
+    background-position: 200% 0;
+  }
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    scroll-behavior: smooth;
+  }
+  body {
+    background: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    font-feature-settings: "ss01", "cv11";
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  ::selection {
+    background: var(--cream);
+    color: var(--foreground);
+  }
+  :focus-visible {
+    outline: 2px solid var(--amalfi);
+    outline-offset: 2px;
+  }
+  h1,
+  h2,
+  h3,
+  h4 {
+    text-wrap: balance;
+    letter-spacing: -0.02em;
+  }
+  p {
+    text-wrap: pretty;
+  }
+  dialog::backdrop {
+    background: rgb(23 32 51 / 0.45);
+    backdrop-filter: blur(2px);
+  }
+}
+
+@layer components {
+  .container-page {
+    width: 100%;
+    max-width: 1240px;
+    margin-inline: auto;
+    padding-inline: 1.25rem;
+  }
+  @media (min-width: 768px) {
+    .container-page {
+      padding-inline: 2rem;
+    }
+  }
+  .eyebrow {
+    font-size: 0.75rem;
+    line-height: 1rem;
+    font-weight: 500;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .grid-paper {
+    background-image:
+      linear-gradient(to right, rgb(23 32 51 / 0.05) 1px, transparent 1px),
+      linear-gradient(to bottom, rgb(23 32 51 / 0.05) 1px, transparent 1px);
+    background-size: 28px 28px;
+  }
+  .hero-backdrop {
+    background:
+      radial-gradient(40% 55% at 88% 30%, rgb(134 197 255 / 0.22) 0%, transparent 70%),
+      radial-gradient(30% 40% at 70% 95%, rgb(248 230 160 / 0.45) 0%, transparent 70%);
+  }
+  /* A hand-drawn cream highlight behind a phrase. */
+  .mark-highlight {
+    background-image: linear-gradient(transparent 62%, rgb(248 230 160 / 0.9) 62%, rgb(248 230 160 / 0.9) 92%, transparent 92%);
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+  }
+  .skeleton {
+    background: linear-gradient(90deg, var(--surface-muted) 0%, #ebe8e0 50%, var(--surface-muted) 100%);
+    background-size: 200% 100%;
+    animation: var(--animate-shimmer);
+    border-radius: 8px;
+  }
+  .prose-plain {
+    white-space: pre-line;
+    line-height: 1.7;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
