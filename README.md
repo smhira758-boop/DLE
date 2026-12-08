@@ -1,4 +1,4 @@
-# Digital Land Economy
+# DLE
 
 A marketplace for leasing and operating digital projects. Creators list SaaS products, web apps and tools they own; operators apply to lease and run them; both parties coordinate terms and handover in a shared lease workspace.
 

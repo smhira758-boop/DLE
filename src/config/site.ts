@@ -3,7 +3,7 @@
  * name: change NEXT_PUBLIC_BRAND_NAME (or the fallback here) to rebrand.
  */
 export const siteConfig = {
-  name: process.env.NEXT_PUBLIC_BRAND_NAME || "Digital Land Economy",
+  name: process.env.NEXT_PUBLIC_BRAND_NAME || "DLE",
   shortName: "DLE",
   tagline: "Where digital projects find their next operator.",
   principle: "Discover. Lease. Operate. Grow.",

@@ -1,4 +1,5 @@
 import "server-only";
+import { unstable_rethrow } from "next/navigation";
 import { siteConfig } from "@/config/site";
 import { isSupabaseConfigured } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
@@ -77,6 +78,8 @@ export async function getFeaturedListings(limit = 3): Promise<ListingWithCreator
     const { data } = await query.order("published_at", { ascending: false, nullsFirst: false }).limit(limit);
     return attachCreators(supabase, (data ?? []) as MarketplaceListing[]);
   } catch (e) {
+    // Let Next.js framework signals (dynamic rendering, redirects) through; only real failures are logged.
+    unstable_rethrow(e);
     console.error("[marketplace] featured failed", e);
     return [];
   }
@@ -96,6 +99,7 @@ export async function getCategoryCounts(): Promise<Record<ProjectCategory, numbe
       }),
     );
   } catch (e) {
+    unstable_rethrow(e);
     console.error("[marketplace] counts failed", e);
   }
   return counts;
