@@ -58,9 +58,22 @@ The tab and home-screen icons are generated from the tile: `src/app/icon.png` an
 
 ```bash
 npm install
-cp .env.example .env.local        # fill in your Supabase URL and anon key
 npm run dev
 ```
+
+Create a `.env` file in the project root (it is git-ignored) with these keys:
+
+```bash
+NEXT_PUBLIC_SITE_URL=http://localhost:3000        # no trailing slash
+NEXT_PUBLIC_SUPABASE_URL=https://<project-ref>.supabase.co
+NEXT_PUBLIC_SUPABASE_ANON_KEY=<anon or publishable key>
+NEXT_PUBLIC_BRAND_NAME=DLE
+NEXT_PUBLIC_CONTACT_EMAIL=
+NEXT_PUBLIC_SHOW_DEMO_DATA=false                  # true only with local demo data
+NEXT_PUBLIC_GOOGLE_AUTH=false                     # true once Google is enabled in Supabase
+```
+
+The app never uses the Supabase service-role key: do not add it here, and never with a `NEXT_PUBLIC_` prefix.
 
 ### Test database on the free Supabase plan (no Docker needed)
 
@@ -68,7 +81,7 @@ npm run dev
 2. In SQL Editor → New query, paste and run `supabase/setup/1-schema.sql`. That file is all the migrations in one file; regenerate it with `npm run db:bundle` after changing a migration.
 3. Optionally run `supabase/setup/2-demo-data.sql` to add three fictional DEMO DATA listings, and set `NEXT_PUBLIC_SHOW_DEMO_DATA=true`.
 4. For faster testing, turn off Authentication → Sign In / Providers → Email → "Confirm email". The free plan sends only a few auth emails per hour.
-5. Put the Project URL and anon key in `.env.local`, then run `npm run db:check` to verify the tables, storage buckets and auth (including Google).
+5. Put the Project URL and anon key in `.env`, then run `npm run db:check` to verify the tables, storage buckets and auth (including Google).
 
 Alternatively, with Docker you can run the database locally: `npx supabase start`, then `npx supabase db reset`, which applies the migrations and `seed.sql`. Set `NEXT_PUBLIC_SHOW_DEMO_DATA=true` locally to see the demo listings.
 
@@ -106,7 +119,7 @@ npm run build       # on low-memory machines: NEXT_BUILD_CPUS=1 npm run build
      - Under *Authorised redirect URIs*, add `https://<project-ref>.supabase.co/auth/v1/callback`.
    - In Supabase, open Authentication → Sign In / Providers → Google, enable it, and paste the Client ID and Client Secret.
    - On the Google OAuth consent screen, set the app name, support email and logo, then publish the app so it is not limited to test users.
-   - Set `NEXT_PUBLIC_GOOGLE_AUTH=true` in Vercel (and in `.env.local` for development). New Google users land on onboarding. Google's name for them is stored privately and is never shown to other members.
+   - Set `NEXT_PUBLIC_GOOGLE_AUTH=true` in Vercel (and in `.env` for development). New Google users land on onboarding. Google's name for them is stored privately and is never shown to other members.
    - Never commit the downloaded `client_secret_*.json` file. It is already in `.gitignore`.
 4. **Enable pg_cron** (Database → Extensions) before applying `20261208000400_plans.sql`, so the hourly plan-expiry job is scheduled. Members with no paid plan cannot keep listings published, so grant plans (including your own) at `/admin/plans`. Until a payment provider is connected, members request a plan at `/pricing/request` and an admin grants it there.
 5. **Grant the first admin** in the SQL editor, after that person has signed up. The change takes effect when they next sign in, because the role travels in their login token:

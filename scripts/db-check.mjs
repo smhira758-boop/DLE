@@ -1,11 +1,11 @@
-// Checks that .env.local points at a Supabase project that is set up correctly.
+// Checks that .env points at a Supabase project that is set up correctly.
 // Usage: npm run db:check
 // Uses only the public anon key. It never needs, and refuses, the service-role key.
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-const envPath = join(import.meta.dirname, "..", ".env.local");
-if (!existsSync(envPath)) fail("No .env.local file. Copy .env.example to .env.local and fill in the Supabase values.");
+const envPath = join(import.meta.dirname, "..", ".env");
+if (!existsSync(envPath)) fail("No .env file. Create .env with the keys listed in README.md and fill in the Supabase values.");
 const env = Object.fromEntries(
   readFileSync(envPath, "utf8")
     .split(/\r?\n/)
@@ -57,7 +57,7 @@ if (settings) {
   const google = settings.external?.google;
   if (google) ok("Google sign-in is enabled in Supabase");
   else note("Google sign-in is not enabled yet (Authentication -> Sign In / Providers -> Google)");
-  if (google && env.NEXT_PUBLIC_GOOGLE_AUTH !== "true") note("Set NEXT_PUBLIC_GOOGLE_AUTH=true in .env.local to show the Google button");
+  if (google && env.NEXT_PUBLIC_GOOGLE_AUTH !== "true") note("Set NEXT_PUBLIC_GOOGLE_AUTH=true in .env to show the Google button");
 } else bad("Could not read auth settings");
 
 console.log(problems ? `\n${problems} problem(s) found.` : "\nAll good. Run `npm run dev` and open http://localhost:3000");
