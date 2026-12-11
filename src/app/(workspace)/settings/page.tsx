@@ -8,25 +8,27 @@ import { updateOperatorPrefs, updatePrivateDetails, updateProfile } from "@/app/
 import { requireUser } from "@/lib/auth/session";
 import { formatDate } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
-import type { Entitlement, OperatorPrefs, Plan, PrivateProfile } from "@/types/domain";
+import { HandleForm } from "@/components/forms/handle-form";
+import { ProBadge } from "@/components/plans/pro-badge";
+import { siteConfig } from "@/config/site";
+import { PLAN_META } from "@/lib/plans";
+import { getPlan } from "@/lib/queries/plan";
+import type { OperatorPrefs, PrivateProfile } from "@/types/domain";
 
 export const metadata: Metadata = { title: "Settings", robots: { index: false } };
 
-const PLAN_LABELS: Record<Plan, string> = { free: "Free", basic: "Basic", pro: "Pro" };
 
 export default async function SettingsPage() {
   const user = await requireUser("/settings");
   const supabase = await createClient();
   // RLS limits each of these to the signed-in member's own row.
-  const [{ data: details }, { data: prefs }, { data: entitlement }] = await Promise.all([
+  const [{ data: details }, { data: prefs }, viewerPlan] = await Promise.all([
     supabase.from("profiles_private").select("id, email, phone, legal_name").eq("id", user.id).maybeSingle(),
     supabase.from("operator_prefs").select("user_id, niches, skills, budget_monthly, hours_per_week").eq("user_id", user.id).maybeSingle(),
-    supabase.from("entitlements").select("user_id, plan, status, current_period_end, provider_sub_id").eq("user_id", user.id).maybeSingle(),
-  ]) as [
-    { data: PrivateProfile | null },
-    { data: OperatorPrefs | null },
-    { data: Entitlement | null },
-  ];
+    getPlan(),
+  ]) as [{ data: PrivateProfile | null }, { data: OperatorPrefs | null }, Awaited<ReturnType<typeof getPlan>>];
+  const plan = viewerPlan.plan;
+  const lapsed = plan === "free" && viewerPlan.recordedPlan !== "free";
   return (
     <div className="container-page max-w-3xl py-8 lg:py-12">
       <PageHeader title="Settings" description="Your public profile and account." />
@@ -37,6 +39,55 @@ export default async function SettingsPage() {
         </Notice>
       ) : null}
       <div className="space-y-6">
+        <Card>
+          <CardHeader title="Plan" />
+          <CardBody className="space-y-4 text-sm">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-lg font-semibold text-ink">{PLAN_META[plan].name}</span>
+              {plan === "pro" ? <ProBadge /> : null}
+              <span className="text-muted">
+                {PLAN_META[plan].price} {PLAN_META[plan].period}
+              </span>
+            </div>
+            {plan !== "free" && viewerPlan.periodEnd ? (
+              <p className="text-ink-soft">Active until {formatDate(viewerPlan.periodEnd)}. It is not renewed automatically.</p>
+            ) : null}
+            {lapsed ? (
+              <p className="text-ink-soft">
+                Your {PLAN_META[viewerPlan.recordedPlan].name} plan ended
+                {viewerPlan.periodEnd ? ` on ${formatDate(viewerPlan.periodEnd)}` : ""}. Published listings are paused until
+                you renew; leases you are in keep working.
+              </p>
+            ) : null}
+            {plan === "free" && !lapsed ? (
+              <p className="text-ink-soft">Browse, save projects and draft listings for free. Basic lets you publish and apply.</p>
+            ) : null}
+            <div className="flex flex-wrap gap-2">
+              <LinkButton href="/pricing" variant="secondary" size="sm">
+                Manage plan
+              </LinkButton>
+              {plan === "pro" && siteConfig.contactEmail ? (
+                <LinkButton href={`mailto:${siteConfig.contactEmail}?subject=${encodeURIComponent("DLE Pro support")}`} variant="ghost" size="sm">
+                  Priority support
+                </LinkButton>
+              ) : null}
+            </div>
+          </CardBody>
+        </Card>
+        {user.profile ? (
+          <Card>
+            <CardHeader
+              title="Public URL"
+              description={<>Your profile page shows your display name, headline, bio, niches and published listings. Never your email or real name.</>}
+            />
+            <CardBody className="space-y-4">
+              <HandleForm handle={user.profile.handle} changedAt={user.profile.handle_changed_at} siteUrl={siteConfig.url} />
+              <LinkButton href={`/u/${user.profile.handle}`} variant="ghost" size="sm">
+                View your public profile
+              </LinkButton>
+            </CardBody>
+          </Card>
+        ) : null}
         <Card>
           <CardHeader title="Public profile" description="Visible to anyone, including people who are not signed in." />
           <CardBody>
@@ -68,15 +119,6 @@ export default async function SettingsPage() {
               <span className="font-medium text-ink">{user.email}</span>
               <span className="ml-2 text-xs text-muted">(private)</span>
             </p>
-            {entitlement ? (
-              <p>
-                <span className="text-muted">Plan: </span>
-                <span className="font-medium text-ink">{PLAN_LABELS[entitlement.plan]}</span>
-                {entitlement.current_period_end ? (
-                  <span className="ml-2 text-xs text-muted">renews or ends {formatDate(entitlement.current_period_end)}</span>
-                ) : null}
-              </p>
-            ) : null}
             <p className="text-muted">Member since {formatDate(user.profile?.created_at)}</p>
             <div className="flex flex-wrap gap-2">
               <LinkButton href="/auth/forgot-password" variant="secondary" size="sm">

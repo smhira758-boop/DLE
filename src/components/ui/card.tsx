@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 export function Card({ className, ...props }: ComponentProps<"div">) {
   return (
     <div
-      className={cn("rounded-[var(--radius-card)] border border-line bg-surface shadow-[var(--shadow-card)]", className)}
+      className={cn("rounded-[var(--radius-card)] border border-line bg-surface transition-shadow hover:shadow-[var(--shadow-hover)]", className)}
       {...props}
     />
   );
@@ -22,7 +22,7 @@ export function CardHeader({
   className?: string;
 }) {
   return (
-    <div className={cn("flex flex-wrap items-start justify-between gap-3 border-b border-line px-5 py-4 sm:px-6", className)}>
+    <div className={cn("flex flex-wrap items-start justify-between gap-3 border-b border-line p-4", className)}>
       <div className="min-w-0 space-y-0.5">
         <h2 className="text-[15px] font-semibold text-ink">{title}</h2>
         {description ? <p className="text-[13px] leading-relaxed text-muted">{description}</p> : null}
@@ -33,5 +33,5 @@ export function CardHeader({
 }
 
 export function CardBody({ className, ...props }: ComponentProps<"div">) {
-  return <div className={cn("px-5 py-5 sm:px-6", className)} {...props} />;
+  return <div className={cn("p-4", className)} {...props} />;
 }

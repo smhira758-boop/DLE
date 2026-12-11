@@ -17,10 +17,11 @@ const ROLES: { value: Role; title: string; body: string; Icon: typeof Briefcase 
   { value: "both", title: "Both", body: "I list my own projects and operate others.", Icon: Layers },
 ];
 
-const STEP_TITLES = ["How will you use DLE?", "Pick up to 3 niches", "A few details"] as const;
+const STEP_TITLES = ["Your name and role", "Pick up to 3 niches", "A few details"] as const;
 
 // Which step a server-side field error belongs to.
 const FIELD_STEP: Record<string, number> = {
+  display_name: 0,
   role: 0,
   niches: 1,
   skills: 2,
@@ -32,6 +33,7 @@ const FIELD_STEP: Record<string, number> = {
 export function OnboardingWizard({ action }: { action: (formData: FormData) => Promise<ActionState> }) {
   const [step, setStep] = useState(0);
   const [role, setRole] = useState<Role | null>(null);
+  const [displayName, setDisplayName] = useState("");
   const [niches, setNiches] = useState<string[]>([]);
   const [localError, setLocalError] = useState<string | null>(null);
 
@@ -52,6 +54,10 @@ export function OnboardingWizard({ action }: { action: (formData: FormData) => P
   const isCreator = role === "creator" || role === "both";
 
   function next() {
+    const name = displayName.trim();
+    if (step === 0 && (name.length < 2 || name.length > 40))
+      return setLocalError("Choose a display name between 2 and 40 characters.");
+    if (step === 0 && name.includes("@")) return setLocalError("Use a handle or first name, not an email address.");
     if (step === 0 && !role) return setLocalError("Choose how you will use DLE.");
     if (step === 1 && niches.length === 0) return setLocalError("Choose at least one niche.");
     setLocalError(null);
@@ -72,9 +78,7 @@ export function OnboardingWizard({ action }: { action: (formData: FormData) => P
   return (
     <form onSubmit={onSubmit} noValidate className="space-y-7">
       <div>
-        <p className="text-[13px] font-medium text-muted">
-          Step {step + 1} of 3
-        </p>
+        <p className="text-[13px] font-medium text-muted">Step {step + 1} of 3</p>
         <div className="mt-2 grid grid-cols-3 gap-1.5" aria-hidden>
           {[0, 1, 2].map((i) => (
             <span key={i} className={cn("h-1 rounded-full", i <= step ? "bg-amalfi" : "bg-line")} />
@@ -84,42 +88,81 @@ export function OnboardingWizard({ action }: { action: (formData: FormData) => P
       </div>
 
       {/* Step 1: role. Every step stays mounted so values survive going back. */}
-      <fieldset hidden={step !== 0} className="space-y-3">
-        <legend className="sr-only">Your role</legend>
-        {ROLES.map(({ value, title, body, Icon }) => (
-          <label
-            key={value}
-            className={cn(
-              "flex cursor-pointer items-start gap-3 rounded-[12px] border p-4 transition-colors has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-amalfi/20",
-              role === value ? "border-amalfi bg-amalfi-soft/60" : "border-line bg-surface hover:border-ink/30",
-            )}
-          >
-            <input
-              type="radio"
-              name="role"
-              value={value}
-              checked={role === value}
-              onChange={() => {
-                setRole(value);
-                setLocalError(null);
-              }}
-              className="sr-only"
-            />
-            <Icon className={cn("mt-0.5 size-5 shrink-0", role === value ? "text-amalfi" : "text-muted")} aria-hidden />
-            <span>
-              <span className="block text-sm font-medium text-ink">{title}</span>
-              <span className="block text-[13px] leading-relaxed text-muted">{body}</span>
-            </span>
-          </label>
-        ))}
-        {fieldError("role") ? <p className="text-[13px] text-danger" role="alert">{fieldError("role")}</p> : null}
-      </fieldset>
+      <div hidden={step !== 0} className="space-y-6">
+        <Field
+          id="display_name"
+          label="Display name"
+          error={fieldError("display_name")}
+          hint="Public: other members see this. Use a handle or your first name."
+        >
+          <Input
+            id="display_name"
+            name="display_name"
+            required
+            minLength={2}
+            maxLength={40}
+            autoComplete="nickname"
+            value={displayName}
+            onChange={(e) => {
+              setDisplayName(e.target.value);
+              setLocalError(null);
+            }}
+            error={fieldError("display_name")}
+            hasHint
+          />
+        </Field>
+        <fieldset className="space-y-3">
+          <legend className="mb-1 text-sm font-medium text-ink">How will you use DLE?</legend>
+          {ROLES.map(({ value, title, body, Icon }) => (
+            <label
+              key={value}
+              className={cn(
+                "flex cursor-pointer items-start gap-3 rounded-[12px] border p-4 transition-colors has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-amalfi/20",
+                role === value ? "border-amalfi bg-amalfi-soft/60" : "border-line bg-surface hover:border-ink/30",
+              )}
+            >
+              <input
+                type="radio"
+                name="role"
+                value={value}
+                checked={role === value}
+                onChange={() => {
+                  setRole(value);
+                  setLocalError(null);
+                }}
+                className="sr-only"
+              />
+              <Icon
+                className={cn("mt-0.5 size-5 shrink-0", role === value ? "text-amalfi" : "text-muted")}
+                aria-hidden
+              />
+              <span>
+                <span className="block text-sm font-medium text-ink">{title}</span>
+                <span className="block text-[13px] leading-relaxed text-muted">{body}</span>
+              </span>
+            </label>
+          ))}
+          {fieldError("role") ? (
+            <p className="text-[13px] text-danger" role="alert">
+              {fieldError("role")}
+            </p>
+          ) : null}
+        </fieldset>
+      </div>
 
       {/* Step 2: niches */}
       <fieldset hidden={step !== 1}>
         <legend className="mb-3 text-[13px] text-muted">
-          We use these to match {isOperator && isCreator ? "you with projects and operators" : isCreator ? "your projects with operators" : "you with projects"}.{" "}
-          <span className="font-medium text-ink">{niches.length}/{MAX_NICHES} chosen</span>
+          We use these to match{" "}
+          {isOperator && isCreator
+            ? "you with projects and operators"
+            : isCreator
+              ? "your projects with operators"
+              : "you with projects"}
+          .{" "}
+          <span className="font-medium text-ink">
+            {niches.length}/{MAX_NICHES} chosen
+          </span>
         </legend>
         <div className="flex flex-wrap gap-2">
           {NICHES.map((n) => {
@@ -130,7 +173,9 @@ export function OnboardingWizard({ action }: { action: (formData: FormData) => P
                 key={n.value}
                 className={cn(
                   "inline-flex cursor-pointer items-center rounded-full border px-3.5 py-1.5 text-sm transition-colors has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-amalfi/20",
-                  checked ? "border-amalfi bg-amalfi text-white" : "border-line bg-surface text-ink hover:border-ink/30",
+                  checked
+                    ? "border-amalfi bg-amalfi text-white"
+                    : "border-line bg-surface text-ink hover:border-ink/30",
                   disabled && "cursor-not-allowed opacity-45 hover:border-line",
                 )}
               >
@@ -148,7 +193,11 @@ export function OnboardingWizard({ action }: { action: (formData: FormData) => P
             );
           })}
         </div>
-        {fieldError("niches") ? <p className="mt-3 text-[13px] text-danger" role="alert">{fieldError("niches")}</p> : null}
+        {fieldError("niches") ? (
+          <p className="mt-3 text-[13px] text-danger" role="alert">
+            {fieldError("niches")}
+          </p>
+        ) : null}
       </fieldset>
 
       {/* Step 3: details for the chosen role(s) */}

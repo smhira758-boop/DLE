@@ -1,19 +1,31 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { initials } from "@/lib/format";
+import { avatarHue, initials } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-export function Avatar({ name, size = "md", className }: { name: string | null | undefined; size?: "sm" | "md" | "lg"; className?: string }) {
-  const sizes = { sm: "size-7 text-[11px]", md: "size-9 text-xs", lg: "size-12 text-sm" };
+/**
+ * Initials on a colour derived from the member's id, so the same person always looks the same.
+ * Pass `id` wherever it is known; otherwise the name seeds the colour.
+ */
+export function Avatar({
+  name,
+  id,
+  size = "md",
+  className,
+}: {
+  name: string | null | undefined;
+  id?: string | null;
+  size?: "sm" | "md" | "lg";
+  className?: string;
+}) {
+  const sizes = { sm: "size-7 text-[13px]", md: "size-9 text-[13px]", lg: "size-12 text-sm" };
+  const hue = avatarHue(id || name);
   return (
     <span
       aria-hidden
-      className={cn(
-        "inline-flex shrink-0 items-center justify-center rounded-full bg-amalfi-soft font-semibold text-amalfi-strong ring-1 ring-amalfi/10",
-        sizes[size],
-        className,
-      )}
+      style={{ backgroundColor: `hsl(${hue} 55% 90%)`, color: `hsl(${hue} 60% 24%)` }}
+      className={cn("inline-flex shrink-0 items-center justify-center rounded-full font-semibold", sizes[size], className)}
     >
       {initials(name)}
     </span>
@@ -53,9 +65,9 @@ export function Stat({ label, value, hint, href }: { label: string; value: React
       {hint ? <dd className="mt-2 text-xs text-muted">{hint}</dd> : null}
     </>
   );
-  const cls = "block rounded-[var(--radius-card)] border border-line bg-surface p-5 shadow-[var(--shadow-card)]";
+  const cls = "block rounded-[var(--radius-card)] border border-line bg-surface p-4 transition-shadow hover:shadow-[var(--shadow-hover)]";
   return href ? (
-    <Link href={href} className={cn(cls, "transition-colors hover:border-ink/25")}>
+    <Link href={href} className={cn(cls, "hover:border-ink/25")}>
       {inner}
     </Link>
   ) : (

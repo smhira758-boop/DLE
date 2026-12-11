@@ -1,7 +1,8 @@
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
 import { OPEN_LEASE_STATUSES } from "@/lib/labels";
-import type { Application, ApplicationStatus, Lease, LeaseTerms, Project, ProjectMedia } from "@/types/domain";
+import { LISTING_STEPS, stepStates } from "@/lib/listing-steps";
+import type { Application, ApplicationStatus, Lease, LeaseTerms, Notification, Project, ProjectMedia } from "@/types/domain";
 
 type Client = Awaited<ReturnType<typeof createClient>>;
 
@@ -161,4 +162,67 @@ export async function listLeases(userId: string, role: "creator" | "operator"): 
     .order("updated_at", { ascending: false });
   if (error) console.error("[dashboard] leases", error.message);
   return (data ?? []) as LeaseRow[];
+}
+
+/** Every lease the member is part of, as creator or operator (RLS also limits this). */
+export async function listAllLeases(userId: string): Promise<LeaseRow[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("leases")
+    .select(
+      "*, project:projects(id, title, slug, category), creator:profiles_public!leases_creator_id_fkey(display_name), operator:profiles_public!leases_operator_id_fkey(display_name)",
+    )
+    .or(`creator_id.eq.${userId},operator_id.eq.${userId}`)
+    .order("updated_at", { ascending: false });
+  if (error) console.error("[dashboard] all leases", error.message);
+  return (data ?? []) as LeaseRow[];
+}
+
+// ---------------------------------------------------------------------------
+// Dashboard helpers
+// ---------------------------------------------------------------------------
+export interface ListingProgress {
+  done: number;
+  total: number;
+}
+
+/** How many of the listing editor's steps each project has completed (optional steps count as done). */
+export async function getListingProgress(projects: CreatorProjectRow[]): Promise<Map<string, ListingProgress>> {
+  const result = new Map<string, ListingProgress>();
+  const ids = projects.map((p) => p.id);
+  if (!ids.length) return result;
+  const supabase = await createClient();
+  const [{ data: evidence }, { data: metrics }] = await Promise.all([
+    supabase.from("project_evidence").select("id, project_id").in("project_id", ids),
+    supabase.from("project_metrics").select("metric, project_id").in("project_id", ids),
+  ]);
+  for (const p of projects) {
+    const states = stepStates({
+      project: p,
+      media: p.project_media,
+      metrics: (metrics ?? []).filter((m) => m.project_id === p.id),
+      evidence: (evidence ?? []).filter((e) => e.project_id === p.id),
+      terms: p.lease_terms,
+    });
+    const values = Object.values(states);
+    result.set(p.id, { done: values.filter((s) => s !== "incomplete").length, total: LISTING_STEPS.length });
+  }
+  return result;
+}
+
+export async function listRecentNotifications(userId: string, limit = 4): Promise<Notification[]> {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("notifications")
+    .select("*")
+    .eq("user_id", userId)
+    .order("created_at", { ascending: false })
+    .limit(limit);
+  return (data ?? []) as Notification[];
+}
+
+export async function getOperatorNiches(userId: string): Promise<string[]> {
+  const supabase = await createClient();
+  const { data } = await supabase.from("operator_prefs").select("niches").eq("user_id", userId).maybeSingle();
+  return data?.niches ?? [];
 }

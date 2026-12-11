@@ -1,27 +1,18 @@
+import { redirect } from "next/navigation";
 import { Hero } from "@/components/home/hero";
-import {
-  Features,
-  FeaturedProjects,
-  FinalCta,
-  HowItWorks,
-  LeasingModels,
-  OfferBand,
-  TrustSection,
-  TwoSides,
-} from "@/components/home/sections";
+import { FeaturedProjects, FinalCta, HowItWorks, TrustSection, TwoSides } from "@/components/home/sections";
+import { getSessionUser } from "@/lib/auth/session";
 import { getFeaturedListings } from "@/lib/queries/marketplace";
 
 export default async function HomePage() {
-  const featured = await getFeaturedListings(3);
+  const [user, featured] = await Promise.all([getSessionUser(), getFeaturedListings(3)]);
+  if (user) redirect(user.profile?.onboarded_at ? "/dashboard" : "/onboarding");
   return (
     <>
       <Hero />
-      <OfferBand />
       <HowItWorks />
-      <Features />
       <FeaturedProjects listings={featured} />
       <TwoSides />
-      <LeasingModels />
       <TrustSection />
       <FinalCta />
     </>

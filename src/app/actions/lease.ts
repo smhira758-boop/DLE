@@ -23,10 +23,10 @@ async function client() {
 
 function refresh(leaseId: string) {
   revalidatePath(`/leases/${leaseId}`);
-  revalidatePath("/creator/leases");
-  revalidatePath("/operator/leases");
+  revalidatePath("/dashboard/leases");
   revalidatePath("/creator");
   revalidatePath("/operator");
+  revalidatePath("/dashboard");
 }
 
 function validId(id: string) {

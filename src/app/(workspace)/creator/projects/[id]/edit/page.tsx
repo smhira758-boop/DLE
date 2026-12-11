@@ -4,6 +4,9 @@ import { notFound } from "next/navigation";
 import { Check, ChevronLeft, Circle, Eye } from "lucide-react";
 import { LinkButton } from "@/components/ui/button";
 import { ConfirmAction } from "@/components/ui/confirm-action";
+import { UpgradeButton } from "@/components/plans/upgrade-dialog";
+import { atLeast } from "@/lib/plans";
+import { getPlan } from "@/lib/queries/plan";
 import { Notice } from "@/components/ui/notice";
 import { PageHeader } from "@/components/ui/misc";
 import { ProjectStatusBadge } from "@/components/ui/status-badge";
@@ -95,6 +98,7 @@ export default async function EditProjectPage({ params, searchParams }: PageProp
     const reqs = listingRequirements(data);
     const ready = reqs.every((r) => r.met);
     const submit = submitForReview.bind(null, project.id);
+    const { plan } = await getPlan();
     body = (
       <div className="space-y-7">
         <ul className="divide-y divide-line rounded-[14px] border border-line">
@@ -121,6 +125,7 @@ export default async function EditProjectPage({ params, searchParams }: PageProp
           are needed. While under review, the listing is locked; you can withdraw it at any time.
         </Notice>
         <div className="flex flex-wrap items-center gap-3 border-t border-line pt-6">
+          {atLeast(plan, "basic") ? (
           <ConfirmAction
             action={submit}
             label="Submit for review"
@@ -132,6 +137,11 @@ export default async function EditProjectPage({ params, searchParams }: PageProp
             confirmLabel="Submit for review"
             disabled={!ready}
           />
+          ) : (
+            <UpgradeButton plan="basic" feature="submit_listing" variant="primary">
+              Submit for review
+            </UpgradeButton>
+          )}
           <LinkButton href={`/projects/${project.slug}`} variant="secondary" icon={<Eye />}>
             Preview listing
           </LinkButton>

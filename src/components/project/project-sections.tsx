@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { FileSearch, ShieldCheck, UserRound } from "lucide-react";
+import { FileSearch, Lock, ShieldCheck, UserRound } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { formatDate, formatDurationMonths, formatLeasePrice, formatMoney, formatNumber, formatPercent } from "@/lib/format";
 import { INTERVAL_OPTIONS, METRIC_LABELS, MONEY_METRICS, PRICING_MODEL_LABELS } from "@/lib/labels";
@@ -47,8 +47,22 @@ export function MetricEvidenceBadge({ status }: { status: "creator_reported" | "
   );
 }
 
-export function MetricsTable({ metrics }: { metrics: ProjectMetric[] }) {
+/**
+ * Metric values when the viewer may read them; otherwise the metric names and badges
+ * with the values blurred, and an unlock prompt underneath.
+ */
+export function MetricsTable({
+  metrics,
+  flags = [],
+  unlock,
+}: {
+  metrics: ProjectMetric[];
+  flags?: Array<Pick<ProjectMetric, "metric" | "evidence_status">>;
+  unlock?: ReactNode;
+}) {
   const byKey = new Map(metrics.map((m) => [m.metric, m]));
+  const flagByKey = new Map(flags.map((f) => [f.metric, f]));
+  const locked = flags.some((f) => !byKey.has(f.metric));
   return (
     <div className="overflow-hidden rounded-[14px] border border-line">
       <table className="w-full text-sm">
@@ -69,6 +83,28 @@ export function MetricsTable({ metrics }: { metrics: ProjectMetric[] }) {
         <tbody className="divide-y divide-line bg-surface">
           {METRIC_ORDER.map((key) => {
             const m = byKey.get(key);
+            const flag = m ?? flagByKey.get(key);
+            if (!m && flag) {
+              return (
+                <tr key={key}>
+                  <th scope="row" className="px-4 py-3.5 text-left font-normal text-ink-soft">
+                    {METRIC_LABELS[key]}
+                  </th>
+                  <td className="px-4 py-3.5">
+                    <span className="inline-flex items-center gap-2 text-muted">
+                      <span aria-hidden className="select-none rounded bg-mist px-2 font-medium text-ink blur-[5px]">
+                        {MONEY_METRICS.includes(key) ? "$8,888" : "8,888"}
+                      </span>
+                      <Lock className="size-3.5" aria-hidden />
+                      <span className="sr-only">Value available with Basic</span>
+                    </span>
+                  </td>
+                  <td className="px-4 py-3.5 text-right">
+                    <MetricEvidenceBadge status={flag.evidence_status} />
+                  </td>
+                </tr>
+              );
+            }
             const value = m
               ? MONEY_METRICS.includes(key)
                 ? formatMoney(m.value, m.currency ?? "USD")
@@ -89,6 +125,12 @@ export function MetricsTable({ metrics }: { metrics: ProjectMetric[] }) {
           })}
         </tbody>
       </table>
+      {locked && unlock ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line bg-mist/50 px-4 py-3">
+          <p className="text-[13px] text-muted">Metric values are visible to Basic and Pro members.</p>
+          {unlock}
+        </div>
+      ) : null}
     </div>
   );
 }

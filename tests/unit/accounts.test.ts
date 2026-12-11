@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { homePathFor, isAdminFromAppMetadata } from "@/lib/auth/home";
 import { nicheLabel, NICHE_VALUES } from "@/lib/niches";
-import { onboardingSchema, operatorPrefsSchema, privateProfileSchema } from "@/lib/validations";
+import { avatarHue, initials, isDefaultDisplayName } from "@/lib/format";
+import { displayNameSchema, onboardingSchema, operatorPrefsSchema, privateProfileSchema } from "@/lib/validations";
 
 const onboarded = (is_creator: boolean, is_operator: boolean) => ({
   onboarded_at: "2026-12-08T00:00:00Z",
@@ -26,11 +27,11 @@ describe("home path", () => {
       "/onboarding",
     );
   });
-  it("routes by role", () => {
-    expect(homePathFor({ isAdmin: true, profile: onboarded(true, false) })).toBe("/admin");
-    expect(homePathFor({ isAdmin: false, profile: onboarded(false, true) })).toBe("/operator");
-    expect(homePathFor({ isAdmin: false, profile: onboarded(true, false) })).toBe("/creator");
-    expect(homePathFor({ isAdmin: false, profile: onboarded(true, true) })).toBe("/creator");
+  it("sends every onboarded member to the one dashboard", () => {
+    expect(homePathFor({ isAdmin: true, profile: onboarded(true, false) })).toBe("/dashboard");
+    expect(homePathFor({ isAdmin: false, profile: onboarded(false, true) })).toBe("/dashboard");
+    expect(homePathFor({ isAdmin: false, profile: onboarded(true, false) })).toBe("/dashboard");
+    expect(homePathFor({ isAdmin: false, profile: onboarded(true, true) })).toBe("/dashboard");
   });
 });
 
@@ -123,5 +124,29 @@ describe("private details and operator preferences", () => {
 describe("niches", () => {
   it("has a label for every value", () => {
     for (const value of NICHE_VALUES) expect(nicheLabel(value)).not.toBe(value);
+  });
+});
+
+describe("display names", () => {
+  it("recognises only the generated default", () => {
+    expect(isDefaultDisplayName("user_1a2b3c4d")).toBe(true);
+    expect(isDefaultDisplayName("user_1A2B3C4D")).toBe(false);
+    expect(isDefaultDisplayName("user_1a2b3c4")).toBe(false);
+    expect(isDefaultDisplayName("Sam")).toBe(false);
+    expect(isDefaultDisplayName(null)).toBe(false);
+  });
+  it("validates 2 to 40 characters and rejects email addresses", () => {
+    expect(displayNameSchema.safeParse({ display_name: "Sam" }).success).toBe(true);
+    expect(displayNameSchema.safeParse({ display_name: "S" }).success).toBe(false);
+    expect(displayNameSchema.safeParse({ display_name: "x".repeat(41) }).success).toBe(false);
+    expect(displayNameSchema.safeParse({ display_name: "sam@mail.com" }).success).toBe(false);
+  });
+  it("builds avatar initials that are never a bare U", () => {
+    expect(initials("Sam Rivera")).toBe("SR");
+    expect(initials("builder")).toBe("BU");
+    expect(initials("user_1a2b3c4d")).toBe("1A");
+    expect(avatarHue("abc")).toBe(avatarHue("abc"));
+    expect(avatarHue("abc")).toBeGreaterThanOrEqual(0);
+    expect(avatarHue("abc")).toBeLessThan(360);
   });
 });

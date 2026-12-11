@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { fail, toUserMessage, type ActionState } from "@/lib/actions";
+import { fail, failFromError, toUserMessage, type ActionState } from "@/lib/actions";
 import { getSessionUser } from "@/lib/auth/session";
 import { slugify } from "@/lib/format";
 import {
@@ -15,6 +15,7 @@ import {
   parseObjectPath,
 } from "@/lib/storage";
 import { createClient } from "@/lib/supabase/server";
+import { verifyAndSanitizeUpload } from "@/lib/uploads";
 import {
   evidenceRegisterSchema,
   flattenErrors,
@@ -57,6 +58,7 @@ async function editableProject(projectId: string) {
 
 function revalidateProject(projectId: string, slug?: string) {
   revalidatePath("/creator");
+  revalidatePath("/dashboard");
   revalidatePath("/creator/projects");
   revalidatePath(`/creator/projects/${projectId}`);
   revalidatePath(`/creator/projects/${projectId}/edit`);
@@ -83,6 +85,7 @@ export async function createProject(formData: FormData): Promise<ActionState> {
   if (error || !data) return fail(toUserMessage(error));
 
   revalidatePath("/creator");
+  revalidatePath("/dashboard");
   revalidatePath("/creator/projects");
   redirect(`/creator/projects/${data.id}/edit?step=media`);
 }
@@ -134,7 +137,8 @@ async function verifyUploadedObject(
   const meta = (object.metadata ?? {}) as { mimetype?: string; size?: number };
   if (meta.mimetype && !allowed.includes(meta.mimetype)) return "That file type is not allowed.";
   if (typeof meta.size === "number" && meta.size > maxBytes) return "That file is too large.";
-  return null;
+  // Check the real file type from its first bytes and strip image metadata (EXIF, GPS).
+  return verifyAndSanitizeUpload(supabase, bucket, path, allowed);
 }
 
 export async function registerMedia(projectId: string, path: string, mediaType: MediaType): Promise<ActionState> {
@@ -379,7 +383,7 @@ export async function submitForReview(projectId: string): Promise<ActionState> {
   const ctx = await context();
   if (!ctx) return fail("Please sign in again.");
   const { error } = await ctx.supabase.rpc("submit_project_for_review", { p_project_id: id.data });
-  if (error) return fail(toUserMessage(error));
+  if (error) return failFromError(error);
   revalidateProject(id.data);
   redirect(`/creator/projects/${id.data}?submitted=1`);
 }
@@ -395,7 +399,7 @@ export async function setVisibility(
   if (!ctx) return fail("Please sign in again.");
   const { data: project } = await ctx.supabase.from("projects").select("slug").eq("id", id.data).maybeSingle();
   const { error } = await ctx.supabase.rpc("set_project_visibility", { p_project_id: id.data, p_action: action });
-  if (error) return fail(toUserMessage(error));
+  if (error) return failFromError(error);
   revalidateProject(id.data, project?.slug);
   revalidatePath("/marketplace");
   const messages = {
@@ -430,6 +434,7 @@ export async function deleteDraft(projectId: string): Promise<ActionState> {
   if (mediaPaths.length) await ctx.supabase.storage.from(MEDIA_BUCKET).remove(mediaPaths);
   if (evidencePaths.length) await ctx.supabase.storage.from(EVIDENCE_BUCKET).remove(evidencePaths);
   revalidatePath("/creator");
+  revalidatePath("/dashboard");
   revalidatePath("/creator/projects");
   redirect("/creator/projects");
 }
@@ -445,8 +450,9 @@ export async function acceptApplication(applicationId: string): Promise<ActionSt
   const { data, error } = await ctx.supabase.rpc("accept_application", { p_application_id: id.data });
   if (error) return fail(toUserMessage(error));
   revalidatePath("/creator");
+  revalidatePath("/dashboard");
   revalidatePath("/creator/applications");
-  revalidatePath("/creator/leases");
+  revalidatePath("/dashboard/leases");
   redirect(`/leases/${data as string}?created=1`);
 }
 
@@ -461,6 +467,7 @@ export async function declineApplication(applicationId: string, note: string): P
   });
   if (error) return fail(toUserMessage(error));
   revalidatePath("/creator");
+  revalidatePath("/dashboard");
   revalidatePath("/creator/applications");
   return { ok: true, message: "Application declined. The operator has been notified." };
 }

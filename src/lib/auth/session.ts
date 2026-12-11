@@ -4,7 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { connection } from "next/server";
 import { isSupabaseConfigured } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
-import { isAdminFromAppMetadata } from "@/lib/auth/home";
+import { homePathFor, isAdminFromAppMetadata } from "@/lib/auth/home";
 import type { Profile } from "@/types/domain";
 
 export interface SessionUser {
@@ -27,7 +27,8 @@ export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
   const { data, error } = await supabase.auth.getUser();
   if (error || !data.user) return null;
 
-  const { data: profile } = await supabase.from("profiles_public").select("*").eq("id", data.user.id).maybeSingle();
+  // my_profile is the caller's own full row; other members only see the public columns.
+  const { data: profile } = await supabase.from("my_profile").select("*").maybeSingle();
 
   return {
     id: data.user.id,
@@ -54,8 +55,7 @@ export async function requireAdmin() {
   return user;
 }
 
+/** Members who have not onboarded go to onboarding; everyone else, admins included, to the one dashboard. */
 export function workspaceHome(user: SessionUser) {
-  if (user.isAdmin) return "/admin";
-  // A member's own workspace; unlike homePathFor this never answers "/onboarding".
-  return user.profile?.is_operator && !user.profile.is_creator ? "/operator" : "/creator";
+  return homePathFor({ isAdmin: user.isAdmin, profile: user.profile });
 }

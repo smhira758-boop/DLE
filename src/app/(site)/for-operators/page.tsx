@@ -2,13 +2,15 @@ import type { Metadata } from "next";
 import { Check } from "lucide-react";
 import { CtaBand, ContentHero, ContentSection, NumberedSteps } from "@/components/layout/content-page";
 import { LinkButton } from "@/components/ui/button";
+import { getSessionUser } from "@/lib/auth/session";
 
 export const metadata: Metadata = {
   title: "For operators",
   description: "Lease and operate an existing SaaS product, web app or tool instead of building from scratch.",
 };
 
-export default function ForOperatorsPage() {
+export default async function ForOperatorsPage() {
+  const user = await getSessionUser();
   return (
     <>
       <ContentHero
@@ -19,8 +21,8 @@ export default function ForOperatorsPage() {
         <LinkButton href="/marketplace" size="lg">
           Explore projects
         </LinkButton>
-        <LinkButton href="/auth/sign-up?type=operator" size="lg" variant="secondary">
-          Create an account
+        <LinkButton href={user ? "/dashboard" : "/auth/sign-up?type=operator"} size="lg" variant="secondary">
+          {user ? "Go to dashboard" : "Create an account"}
         </LinkButton>
       </ContentHero>
 

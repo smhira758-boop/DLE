@@ -4,7 +4,8 @@ import { LeaseStatusBadge } from "@/components/ui/status-badge";
 import { formatDate, formatDurationMonths } from "@/lib/format";
 import type { LeaseRow } from "@/lib/queries/dashboard";
 
-export function LeaseTable({ leases, role }: { leases: LeaseRow[]; role: "creator" | "operator" }) {
+/** Lease records from the viewer's side: each row names the other party and the viewer's role. */
+export function LeaseTable({ leases, viewerId }: { leases: LeaseRow[]; viewerId: string }) {
   return (
     <div className="overflow-hidden rounded-[var(--radius-card)] border border-line bg-surface">
       <table className="w-full text-sm">
@@ -12,7 +13,7 @@ export function LeaseTable({ leases, role }: { leases: LeaseRow[]; role: "creato
         <thead className="hidden bg-mist/60 text-left text-xs text-muted md:table-header-group">
           <tr>
             <th scope="col" className="px-5 py-3 font-medium">Project</th>
-            <th scope="col" className="px-5 py-3 font-medium">{role === "creator" ? "Operator" : "Creator"}</th>
+            <th scope="col" className="px-5 py-3 font-medium">With</th>
             <th scope="col" className="px-5 py-3 font-medium">Status</th>
             <th scope="col" className="px-5 py-3 font-medium">Intended dates</th>
             <th scope="col" className="px-5 py-3"><span className="sr-only">Open</span></th>
@@ -30,7 +31,10 @@ export function LeaseTable({ leases, role }: { leases: LeaseRow[]; role: "creato
                 </span>
               </td>
               <td className="mt-1 block text-ink-soft md:mt-0 md:table-cell md:px-5 md:py-4">
-                {(role === "creator" ? l.operator?.display_name : l.creator?.display_name) || "—"}
+                {(l.creator_id === viewerId ? l.operator?.display_name : l.creator?.display_name) || "—"}
+                <span className="block text-xs text-muted">
+                  {l.creator_id === viewerId ? "You are the creator" : "You are the operator"}
+                </span>
               </td>
               <td className="mt-2 block md:mt-0 md:table-cell md:px-5 md:py-4">
                 <LeaseStatusBadge status={l.status} />

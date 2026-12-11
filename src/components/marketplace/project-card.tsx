@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 import { ProjectCover } from "@/components/project/project-cover";
 import { DemoBadge, OwnershipReviewedBadge } from "@/components/project/review-badges";
+import { ProBadge } from "@/components/plans/pro-badge";
 import { formatDurations, formatLeasePrice } from "@/lib/format";
 import { PRICING_MODEL_LABELS, categoryLabel, stageLabel } from "@/lib/labels";
 import type { ListingWithCreator } from "@/lib/queries/marketplace";
@@ -12,7 +13,7 @@ export function ProjectCard({ listing, priority, className }: { listing: Listing
   return (
     <article
       className={cn(
-        "group relative flex flex-col overflow-hidden rounded-[var(--radius-card)] border border-line bg-surface shadow-[var(--shadow-card)] transition-[border-color,box-shadow] duration-200 hover:border-ink/25 hover:shadow-[var(--shadow-raised)]",
+        "group relative flex flex-col overflow-hidden rounded-[var(--radius-card)] border border-line bg-surface transition-[border-color,box-shadow] duration-200 hover:border-ink/25 hover:shadow-[var(--shadow-hover)]",
         className,
       )}
     >
@@ -23,7 +24,7 @@ export function ProjectCard({ listing, priority, className }: { listing: Listing
         priority={priority}
         className="aspect-[16/10] border-b border-line"
       />
-      <div className="flex flex-1 flex-col p-5">
+      <div className="flex flex-1 flex-col p-4">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
           <span className="font-medium text-ink-soft">{categoryLabel(listing.category)}</span>
           <span aria-hidden>·</span>
@@ -57,6 +58,7 @@ export function ProjectCard({ listing, priority, className }: { listing: Listing
             <div className="flex flex-wrap gap-1.5">
               {listing.ownership_evidence_reviewed ? <OwnershipReviewedBadge /> : null}
               {listing.is_demo ? <DemoBadge /> : null}
+              {listing.creator_is_pro ? <ProBadge /> : null}
             </div>
             <span className="inline-flex items-center gap-1 text-[13px] font-medium text-amalfi">
               View project <ArrowUpRight className="size-3.5 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
@@ -65,20 +67,5 @@ export function ProjectCard({ listing, priority, className }: { listing: Listing
         </div>
       </div>
     </article>
-  );
-}
-
-export function ProjectCardSkeleton() {
-  return (
-    <div className="overflow-hidden rounded-[var(--radius-card)] border border-line bg-surface">
-      <div className="skeleton aspect-[16/10] rounded-none" />
-      <div className="space-y-3 p-5">
-        <div className="skeleton h-3 w-1/3" />
-        <div className="skeleton h-5 w-2/3" />
-        <div className="skeleton h-3 w-full" />
-        <div className="skeleton h-3 w-4/5" />
-        <div className="skeleton mt-6 h-5 w-1/2" />
-      </div>
-    </div>
   );
 }

@@ -25,6 +25,8 @@ export async function getAdminOverview() {
 
 export interface AdminProjectRow extends Project {
   creator: { display_name: string } | null;
+  /** The creator holds Pro: their listings are reviewed first. */
+  creator_is_pro: boolean;
 }
 
 export async function listProjectsForAdmin(status: ProjectStatus | "all", limit = 100): Promise<AdminProjectRow[]> {
@@ -37,7 +39,97 @@ export async function listProjectsForAdmin(status: ProjectStatus | "all", limit 
   if (status !== "all") q = q.eq("status", status);
   const { data, error } = await q;
   if (error) console.error("[admin] projects", error.message);
-  return (data ?? []) as AdminProjectRow[];
+  const rows = (data ?? []) as Omit<AdminProjectRow, "creator_is_pro">[];
+  const ids = [...new Set(rows.map((r) => r.creator_id))];
+  const { data: pros } = ids.length ? await supabase.rpc("pro_user_ids", { p_user_ids: ids }) : { data: [] as string[] };
+  const proIds = new Set((pros as string[] | null) ?? []);
+  const withPlan = rows.map((r) => ({ ...r, creator_is_pro: proIds.has(r.creator_id) }));
+  // Priority review: Pro creators' submissions go first; the order within each group is unchanged.
+  if (status === "pending_review") withPlan.sort((a, b) => Number(b.creator_is_pro) - Number(a.creator_is_pro));
+  return withPlan;
+}
+
+export interface AdminPlanMember {
+  id: string;
+  handle: string;
+  display_name: string;
+  email: string | null;
+  plan: string;
+  status: string;
+  current_period_end: string | null;
+}
+
+async function membersWithPlans(supabase: Awaited<ReturnType<typeof createClient>>, ids: string[]) {
+  if (!ids.length) return new Map<string, AdminPlanMember>();
+  const [profiles, privates, plans] = await Promise.all([
+    supabase.from("admin_profiles").select("id, handle, display_name").in("id", ids),
+    supabase.from("profiles_private").select("id, email").in("id", ids),
+    supabase.from("entitlements").select("user_id, plan, status, current_period_end").in("user_id", ids),
+  ]);
+  const emails = new Map((privates.data ?? []).map((p) => [p.id, p.email]));
+  const planBy = new Map((plans.data ?? []).map((p) => [p.user_id, p]));
+  return new Map(
+    (profiles.data ?? []).map((p) => {
+      const e = planBy.get(p.id!);
+      return [
+        p.id!,
+        {
+          id: p.id!,
+          handle: p.handle ?? "",
+          display_name: p.display_name ?? "",
+          email: emails.get(p.id!) ?? null,
+          plan: e?.plan ?? "free",
+          status: e?.status ?? "active",
+          current_period_end: e?.current_period_end ?? null,
+        },
+      ];
+    }),
+  );
+}
+
+export interface AdminPlanRequest {
+  id: string;
+  plan: "basic" | "pro";
+  message: string | null;
+  status: string;
+  created_at: string;
+  member: AdminPlanMember | null;
+}
+
+export async function listPlanRequests(status: "open" | "done"): Promise<AdminPlanRequest[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("plan_requests")
+    .select("id, user_id, plan, message, status, created_at")
+    .eq("status", status)
+    .order("created_at", { ascending: status === "open" })
+    .limit(200);
+  if (error) console.error("[admin] plan requests", error.message);
+  const rows = data ?? [];
+  const members = await membersWithPlans(supabase, [...new Set(rows.map((r) => r.user_id))]);
+  return rows.map((r) => ({
+    id: r.id,
+    plan: r.plan as "basic" | "pro",
+    message: r.message,
+    status: r.status,
+    created_at: r.created_at,
+    member: members.get(r.user_id) ?? null,
+  }));
+}
+
+/** Members matching a handle or display name, with their current plan. */
+export async function searchMembersForPlans(term: string): Promise<AdminPlanMember[]> {
+  const clean = term.replace(/[%_,()*\\"']/g, " ").trim().slice(0, 60);
+  if (clean.length < 2) return [];
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("admin_profiles")
+    .select("id")
+    .or(`handle.ilike.%${clean}%,display_name.ilike.%${clean}%`)
+    .limit(20);
+  const ids = (data ?? []).map((r) => r.id!).filter(Boolean);
+  const members = await membersWithPlans(supabase, ids);
+  return ids.map((id) => members.get(id)).filter((m): m is AdminPlanMember => Boolean(m));
 }
 
 export async function getProjectStatusCounts() {
@@ -84,7 +176,7 @@ export interface AdminUserRow extends Profile {
 
 export async function listUsers(search: string, page: number, pageSize = 25) {
   const supabase = await createClient();
-  let q = supabase.from("profiles_public").select("*", { count: "exact" }).order("created_at", { ascending: false });
+  let q = supabase.from("admin_profiles").select("*", { count: "exact" }).order("created_at", { ascending: false });
   const term = search.replace(/[%_,()*\\"']/g, " ").trim().slice(0, 80);
   if (term) q = q.ilike("display_name", `%${term}%`);
   const from = (page - 1) * pageSize;

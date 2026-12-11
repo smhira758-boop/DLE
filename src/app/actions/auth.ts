@@ -14,7 +14,9 @@ import {
   emailSchema,
   flattenErrors,
   formDataToObject,
+  handleSchema,
   newPasswordSchema,
+  displayNameSchema,
   onboardingSchema,
   operatorPrefsSchema,
   privateProfileSchema,
@@ -32,12 +34,13 @@ async function origin() {
 
 async function homeFor(user: User) {
   const supabase = await createClient();
-  const { data: profile } = await supabase
-    .from("profiles_public")
-    .select("onboarded_at, is_creator, is_operator")
-    .eq("id", user.id)
-    .maybeSingle();
-  return homePathFor({ isAdmin: isAdminFromAppMetadata(user.app_metadata), profile });
+  const { data: profile } = await supabase.from("my_profile").select("onboarded_at, is_creator, is_operator").maybeSingle();
+  return homePathFor({
+    isAdmin: isAdminFromAppMetadata(user.app_metadata),
+    profile: profile
+      ? { onboarded_at: profile.onboarded_at, is_creator: Boolean(profile.is_creator), is_operator: Boolean(profile.is_operator) }
+      : null,
+  });
 }
 
 export async function signUp(next: string | null, formData: FormData): Promise<ActionState<{ checkEmail: boolean; email: string }>> {
@@ -130,6 +133,9 @@ export async function updatePassword(formData: FormData): Promise<ActionState> {
   if (!auth.user) return fail("Your reset link has expired. Request a new one.");
   const { error } = await supabase.auth.updateUser({ password: parsed.data.password });
   if (error) return fail(error.message.includes("different") ? error.message : "We could not update your password.");
+  // A new password ends every other session (stolen cookies, forgotten devices). This device stays signed in.
+  const { error: signOutError } = await supabase.auth.signOut({ scope: "others" });
+  if (signOutError) console.error("[auth] could not revoke other sessions", signOutError.message);
   redirect(await homeFor(auth.user));
 }
 
@@ -142,8 +148,22 @@ export async function completeOnboarding(next: string | null, formData: FormData
   const supabase = await createClient();
   const { data: auth } = await supabase.auth.getUser();
   if (!auth.user) redirect("/auth/sign-in");
-  const parsed = onboardingSchema.safeParse(formDataToObject(formData));
-  if (!parsed.success) return fail("Please check the highlighted fields.", flattenErrors(parsed.error));
+  const input = formDataToObject(formData);
+  const name = displayNameSchema.safeParse(input);
+  const parsed = onboardingSchema.safeParse(input);
+  if (!name.success || !parsed.success) {
+    return fail("Please check the highlighted fields.", {
+      ...(parsed.success ? {} : flattenErrors(parsed.error)),
+      ...(name.success ? {} : flattenErrors(name.error)),
+    });
+  }
+
+  // The public name is an ordinary profile column the member may edit; the rest is one transaction.
+  const { error: nameError } = await supabase
+    .from("profiles_public")
+    .update({ display_name: name.data.display_name })
+    .eq("id", auth.user.id);
+  if (nameError) return fail(toUserMessage(nameError));
 
   const { data: draftId, error } = await supabase.rpc("complete_onboarding", parsed.data);
   if (error) return fail(toUserMessage(error));
@@ -152,7 +172,19 @@ export async function completeOnboarding(next: string | null, formData: FormData
   // A new creator finishes their draft first; anyone else goes where they were heading.
   if (draftId) redirect(`/creator/projects/${draftId}/edit`);
   const target = safeNextPath(next, "");
-  redirect(target || "/operator");
+  redirect(target || "/dashboard");
+}
+
+/** Sets the public display name (used by the dashboard's "Choose your display name" banner). */
+export async function updateDisplayName(formData: FormData): Promise<ActionState> {
+  const { supabase, user } = await signedInClient();
+  if (!user) return fail("Please sign in again.");
+  const parsed = displayNameSchema.safeParse(formDataToObject(formData));
+  if (!parsed.success) return fail("Please check the highlighted fields.", flattenErrors(parsed.error));
+  const { error } = await supabase.from("profiles_public").update(parsed.data).eq("id", user.id);
+  if (error) return fail(toUserMessage(error));
+  revalidatePath("/", "layout");
+  return { ok: true, message: "Display name saved" };
 }
 
 async function signedInClient() {
@@ -192,4 +224,19 @@ export async function updateOperatorPrefs(formData: FormData): Promise<ActionSta
   if (error) return fail(toUserMessage(error));
   revalidatePath("/settings");
   return { ok: true, message: "Preferences saved" };
+}
+
+/** Change the public handle used in /u/<handle>. The database enforces format, uniqueness and the 30-day rule. */
+export async function updateHandle(formData: FormData): Promise<ActionState<{ handle: string }>> {
+  const { supabase, user } = await signedInClient();
+  if (!user) return fail("Please sign in again.");
+  const parsed = handleSchema.safeParse(formDataToObject(formData));
+  if (!parsed.success) return fail("Please check the highlighted fields.", flattenErrors(parsed.error));
+  const { data, error } = await supabase.rpc("set_handle", { p_handle: parsed.data.handle });
+  if (error) {
+    const message = toUserMessage(error);
+    return fail(message, { handle: message });
+  }
+  revalidatePath("/", "layout");
+  return { ok: true, message: "Handle saved", data: { handle: String(data ?? parsed.data.handle) } };
 }

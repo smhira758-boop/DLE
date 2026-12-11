@@ -12,10 +12,8 @@ interface HomeInput {
   profile: { onboarded_at: string | null; is_creator: boolean; is_operator: boolean } | null;
 }
 
-/** Where a signed-in member lands by default. Members with both roles start on the creator side. */
-export function homePathFor({ isAdmin, profile }: HomeInput): string {
+/** Where a signed-in member lands by default: onboarding until it is done, then the one dashboard. */
+export function homePathFor({ profile }: HomeInput): string {
   if (!profile?.onboarded_at) return "/onboarding";
-  if (isAdmin) return "/admin";
-  if (profile.is_operator && !profile.is_creator) return "/operator";
-  return "/creator";
+  return "/dashboard";
 }

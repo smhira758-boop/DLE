@@ -5,7 +5,7 @@ import { getSupabaseEnv } from "@/lib/env";
 
 export const revalidate = 3600;
 
-const STATIC = ["", "/marketplace", "/how-it-works", "/for-creators", "/for-operators", "/trust", "/legal/terms", "/legal/privacy"];
+const STATIC = ["", "/marketplace", "/how-it-works", "/for-creators", "/for-operators", "/pricing", "/trust", "/legal/terms", "/legal/privacy"];
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const entries: MetadataRoute.Sitemap = STATIC.map((path) => ({

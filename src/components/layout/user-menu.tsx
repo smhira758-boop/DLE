@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { Bell, Briefcase, FolderKanban, LogOut, Settings, ShieldCheck } from "lucide-react";
+import { Bell, LayoutDashboard, LogOut, Settings, ShieldCheck } from "lucide-react";
 import { Avatar } from "@/components/ui/misc";
 import type { MenuUser } from "@/components/layout/nav-client";
 
@@ -37,7 +37,7 @@ export function UserMenu({ user }: { user: MenuUser }) {
         aria-label="Account menu"
         className="rounded-full ring-offset-2 transition-shadow hover:ring-2 hover:ring-line"
       >
-        <Avatar name={user.name} />
+        <Avatar name={user.name} id={user.id} />
       </button>
       {open ? (
         <div
@@ -49,23 +49,20 @@ export function UserMenu({ user }: { user: MenuUser }) {
             {user.email ? <p className="truncate text-xs text-muted">{user.email}</p> : null}
           </div>
           <div className="my-1 h-px bg-line" />
-          <Link role="menuitem" href="/creator" className={item} onClick={() => setOpen(false)}>
-            <FolderKanban /> Creator workspace
+          <Link role="menuitem" href="/dashboard" className={item} onClick={() => setOpen(false)}>
+            <LayoutDashboard /> Dashboard
           </Link>
-          <Link role="menuitem" href="/operator" className={item} onClick={() => setOpen(false)}>
-            <Briefcase /> Operator workspace
-          </Link>
-          {user.isAdmin ? (
-            <Link role="menuitem" href="/admin" className={item} onClick={() => setOpen(false)}>
-              <ShieldCheck /> Administration
-            </Link>
-          ) : null}
           <Link role="menuitem" href="/notifications" className={item} onClick={() => setOpen(false)}>
             <Bell /> Notifications
           </Link>
           <Link role="menuitem" href="/settings" className={item} onClick={() => setOpen(false)}>
             <Settings /> Settings
           </Link>
+          {user.isAdmin ? (
+            <Link role="menuitem" href="/admin" className={item} onClick={() => setOpen(false)}>
+              <ShieldCheck /> Administration
+            </Link>
+          ) : null}
           <div className="my-1 h-px bg-line" />
           <form action="/auth/sign-out" method="post">
             <button type="submit" role="menuitem" className={`${item} w-full`}>

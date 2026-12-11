@@ -29,11 +29,17 @@ export default function PrivacyPage() {
           <p>We do not collect payment card details or identity documents, and we ask you never to upload passwords or keys.</p>
           <h2>Contact</h2>
           <p>
-            For questions or deletion requests, contact{" "}
-            <a className="text-amalfi hover:underline" href={`mailto:${siteConfig.contactEmail}`}>
-              {siteConfig.contactEmail}
-            </a>
-            .
+            {siteConfig.contactEmail ? (
+              <>
+                For questions or deletion requests, contact{" "}
+                <a className="text-amalfi hover:underline" href={`mailto:${siteConfig.contactEmail}`}>
+                  {siteConfig.contactEmail}
+                </a>
+                .
+              </>
+            ) : (
+              "For questions or deletion requests, contact us through the report link on any listing or from your account settings."
+            )}
           </p>
         </Prose>
       </div>

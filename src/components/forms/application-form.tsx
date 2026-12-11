@@ -6,6 +6,7 @@ import { Button, LinkButton } from "@/components/ui/button";
 import { Field, Select, Textarea, Input } from "@/components/ui/field";
 import { submitApplication } from "@/app/actions/operator";
 import { useFormAction } from "@/hooks/use-form-action";
+import { UpgradeDialog } from "@/components/plans/upgrade-dialog";
 import { formatDurationMonths } from "@/lib/format";
 
 export function ApplicationForm({
@@ -23,7 +24,7 @@ export function ApplicationForm({
 }) {
   const [submitted, setSubmitted] = useState(false);
   const [duration, setDuration] = useState(durations.length ? String([...durations].sort((a, b) => a - b)[0]) : "custom");
-  const { pending, onSubmit, fieldError } = useFormAction(submitApplication.bind(null, projectId), {
+  const { pending, onSubmit, fieldError, upgrade, clearUpgrade } = useFormAction(submitApplication.bind(null, projectId), {
     onSuccess: () => {
       setSubmitted(true);
       window.scrollTo({ top: 0, behavior: "smooth" });
@@ -56,6 +57,7 @@ export function ApplicationForm({
 
   return (
     <form onSubmit={onSubmit} className="space-y-6" noValidate>
+      {upgrade ? <UpgradeDialog open onClose={clearUpgrade} plan={upgrade} feature="apply" /> : null}
       <Field id="introduction" label="Short introduction" error={fieldError("introduction")} hint="Who you are and why this project interests you.">
         <Textarea id="introduction" name="introduction" rows={3} required minLength={20} maxLength={1500} error={fieldError("introduction")} hasHint />
       </Field>

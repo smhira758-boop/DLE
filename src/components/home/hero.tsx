@@ -29,7 +29,7 @@ export function Hero() {
           </div>
 
           <ul className="mt-10 grid gap-3 border-t border-line pt-7 text-[14px] text-ink-soft sm:grid-cols-3">
-            {["Every listing reviewed by a person", "Ownership stays with the creator", "Free to list and apply"].map((c) => (
+            {["Every listing reviewed by a person", "Ownership stays with the creator", "Free to browse"].map((c) => (
               <li key={c} className="flex items-start gap-2">
                 <Check className="mt-0.5 size-4 shrink-0 text-amalfi" strokeWidth={2.5} aria-hidden /> {c}
               </li>
@@ -65,23 +65,23 @@ function ProductCard() {
       <div className="overflow-hidden rounded-[16px] border border-line bg-surface shadow-[var(--shadow-raised)]">
         <div className="flex items-center justify-between border-b border-line px-5 py-3.5">
           <div className="flex items-center gap-2.5">
-            <span className="flex size-7 items-center justify-center rounded-md bg-navy text-[11px] font-semibold text-cream">SA</span>
+            <span className="flex size-7 items-center justify-center rounded-md bg-navy text-[13px] font-semibold text-cream">SA</span>
             <div>
               <p className="text-[13px] leading-tight font-semibold text-ink">Scheduling app for tutors</p>
-              <p className="text-[11px] text-muted">Lease workspace</p>
+              <p className="text-[13px] text-muted">Lease workspace</p>
             </div>
           </div>
-          <span className="rounded-full bg-mist px-2.5 py-1 text-[10px] font-semibold tracking-wide text-muted uppercase">
+          <span className="rounded-full bg-mist px-2.5 py-1 text-[13px] font-semibold tracking-wide text-muted uppercase">
             Sample
           </span>
         </div>
 
         <div className="space-y-4 p-5">
           <div className="flex flex-wrap gap-2">
-            <span className="inline-flex items-center gap-1 rounded-full bg-amalfi-soft px-2.5 py-1 text-[11px] font-medium text-amalfi-strong">
+            <span className="inline-flex items-center gap-1 rounded-full bg-amalfi-soft px-2.5 py-1 text-[13px] font-medium text-amalfi-strong">
               <ShieldCheck className="size-3" /> Ownership evidence reviewed
             </span>
-            <span className="inline-flex items-center gap-1 rounded-full bg-success-soft px-2.5 py-1 text-[11px] font-medium text-success">
+            <span className="inline-flex items-center gap-1 rounded-full bg-success-soft px-2.5 py-1 text-[13px] font-medium text-success">
               <Check className="size-3" strokeWidth={3} /> Terms acknowledged by both
             </span>
           </div>
@@ -105,7 +105,7 @@ function ProductCard() {
             </div>
             <ul className="mt-3.5 grid gap-2 sm:grid-cols-2">
               {handover.map((h) => (
-                <li key={h.label} className="flex items-center gap-2 text-[12px]">
+                <li key={h.label} className="flex items-center gap-2 text-[13px]">
                   <span
                     className={`flex size-4 shrink-0 items-center justify-center rounded-[5px] ${h.done ? "bg-amalfi text-white" : "border border-line-strong"}`}
                   >
@@ -118,7 +118,7 @@ function ProductCard() {
           </div>
         </div>
 
-        <div className="flex items-center gap-2.5 border-t border-line bg-mist px-5 py-3 text-[12px] text-ink-soft">
+        <div className="flex items-center gap-2.5 border-t border-line bg-mist px-5 py-3 text-[13px] text-ink-soft">
           <KeyRound className="size-3.5 shrink-0 text-muted" />
           Permission to operate for 6 months. Ownership stays with the creator.
         </div>

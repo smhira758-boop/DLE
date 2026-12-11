@@ -17,7 +17,7 @@ export default async function SignUpPage({ searchParams }: PageProps<"/auth/sign
   return (
     <AuthCard
       title="Create your account"
-      description="Free to join. List a project you own, or apply to operate one."
+      description="Free to browse. List a project you own, or apply to operate one."
       footer={
         <>
           Already have an account?{" "}

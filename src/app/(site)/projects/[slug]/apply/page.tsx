@@ -10,6 +10,9 @@ import { ApplicationForm } from "@/components/forms/application-form";
 import { LeaseSummary } from "@/components/project/project-sections";
 import { requireUser } from "@/lib/auth/session";
 import { getProjectBySlug, getViewerContext } from "@/lib/queries/projects";
+import { UpgradeButton } from "@/components/plans/upgrade-dialog";
+import { atLeast } from "@/lib/plans";
+import { getPlan } from "@/lib/queries/plan";
 
 export const metadata: Metadata = { title: "Apply to operate", robots: { index: false } };
 
@@ -19,7 +22,7 @@ export default async function ApplyPage({ params }: PageProps<"/projects/[slug]/
   const bundle = await getProjectBySlug(slug);
   if (!bundle) notFound();
   const { project, terms } = bundle;
-  const viewer = await getViewerContext(project.id, user.id);
+  const [viewer, { plan }] = await Promise.all([getViewerContext(project.id, user.id), getPlan()]);
 
   let body: React.ReactNode;
   if (project.creator_id === user.id) {
@@ -52,6 +55,18 @@ export default async function ApplyPage({ params }: PageProps<"/projects/[slug]/
     );
   } else if (user.profile?.suspended_at) {
     body = <EmptyState title="Account suspended" description="Suspended accounts cannot submit applications." />;
+  } else if (!atLeast(plan, "basic")) {
+    body = (
+      <EmptyState
+        title="Applying needs the Basic plan"
+        description="Browsing and saving projects are free. Sending applications to operate a project is part of Basic."
+        action={
+          <UpgradeButton plan="basic" feature="apply">
+            See what Basic includes
+          </UpgradeButton>
+        }
+      />
+    );
   } else {
     body = (
       <ApplicationForm

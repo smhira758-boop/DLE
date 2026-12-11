@@ -12,7 +12,8 @@
   --background: #fcfbf7;
   --surface: #ffffff;
   --foreground: #172033;
-  --muted: #667085;
+  /* slate-600: at least 4.5:1 on white and on the page background */
+  --muted: #475569;
   --border: #e7e5df;
   --surface-muted: #f4f2ec;
 }
@@ -49,6 +50,11 @@
 
   --radius-card: 12px;
   --shadow-card: 0 1px 2px rgb(23 32 51 / 0.04);
+  --shadow-hover: 0 8px 24px -12px rgb(23 32 51 / 0.18);
+
+  /* Type scale: nothing smaller than 13px. */
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.25rem;
   --shadow-raised: 0 30px 60px -30px rgb(23 32 51 / 0.22), 0 12px 28px -16px rgb(23 32 51 / 0.12);
 
   --animate-fade-up: fade-up 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) both;
@@ -63,6 +69,15 @@
   to {
     opacity: 1;
     transform: none;
+  }
+}
+
+@keyframes loading-bar {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(300%);
   }
 }
 
@@ -85,8 +100,15 @@
     color: var(--foreground);
     font-family: var(--font-sans);
     font-feature-settings: "ss01", "cv11";
+    font-size: 16px;
+    line-height: 1.6;
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
+  }
+  @media (min-width: 768px) {
+    body {
+      font-size: 15px;
+    }
   }
   ::selection {
     background: var(--cream);
@@ -125,8 +147,8 @@
     }
   }
   .eyebrow {
-    font-size: 0.75rem;
-    line-height: 1rem;
+    font-size: 0.8125rem;
+    line-height: 1.25rem;
     font-weight: 500;
     letter-spacing: 0.08em;
     text-transform: uppercase;

@@ -8,6 +8,8 @@ import type { MarketplaceListing, ProjectCategory } from "@/types/domain";
 
 export interface ListingWithCreator extends MarketplaceListing {
   creator_name: string;
+  /** The creator currently holds Pro (shows the Pro badge). */
+  creator_is_pro: boolean;
 }
 
 export interface SearchResult {
@@ -17,15 +19,19 @@ export interface SearchResult {
   error: string | null;
 }
 
-async function attachCreators(
+export async function attachCreators(
   supabase: Awaited<ReturnType<typeof createClient>>,
   rows: MarketplaceListing[],
 ): Promise<ListingWithCreator[]> {
   const ids = [...new Set(rows.map((r) => r.creator_id))];
   if (!ids.length) return [];
-  const { data } = await supabase.from("profiles_public").select("id, display_name").in("id", ids);
+  const [{ data }, pros] = await Promise.all([
+    supabase.from("profiles_public").select("id, display_name").in("id", ids),
+    supabase.rpc("pro_user_ids", { p_user_ids: ids }),
+  ]);
   const names = new Map((data ?? []).map((p: { id: string; display_name: string }) => [p.id, p.display_name]));
-  return rows.map((r) => ({ ...r, creator_name: names.get(r.creator_id) || "Creator" }));
+  const proIds = new Set((pros.data as string[] | null) ?? []);
+  return rows.map((r) => ({ ...r, creator_name: names.get(r.creator_id) || "Creator", creator_is_pro: proIds.has(r.creator_id) }));
 }
 
 export async function searchListings(filters: MarketplaceFilters): Promise<SearchResult> {

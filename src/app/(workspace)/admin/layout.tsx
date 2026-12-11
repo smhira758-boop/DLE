@@ -9,6 +9,7 @@ const items = [
   { href: "/admin/projects", label: "Listings", icon: "moderation" },
   { href: "/admin/reports", label: "Reports", icon: "reports" },
   { href: "/admin/users", label: "Users", icon: "users" },
+  { href: "/admin/plans", label: "Plans", icon: "plans" },
 ] as const;
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {

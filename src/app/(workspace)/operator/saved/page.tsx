@@ -40,6 +40,7 @@ export default async function SavedProjectsPage() {
                       category: p.category,
                       project_stage: p.project_stage,
                       creator_name: "",
+                      creator_is_pro: false,
                       pricing_model: terms.pricing_model,
                       amount: terms.amount,
                       currency: terms.currency,

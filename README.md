@@ -13,12 +13,14 @@ Next.js 16 (App Router, `proxy.ts`), TypeScript, Tailwind CSS v4, Supabase (Post
 ## Project layout
 
 ```
-src/app/(site)        public pages: home, marketplace, projects/[slug], apply, info and legal pages
-src/app/(workspace)   creator, operator, leases/[id], admin, settings, notifications, onboarding
+src/app/(site)        public pages: home, marketplace, projects/[slug], apply, pricing, u/[handle], info and legal pages
+src/app/(workspace)   dashboard, creator, operator, leases/[id], admin (incl. plans), settings, notifications, onboarding
 src/app/auth          sign-in, sign-up, password reset, email confirm and sign-out routes
 src/app/actions       server actions (every one validates input and runs as the signed-in user)
-src/lib               supabase clients, session helpers, queries, validation, formatting, storage rules
+src/lib               supabase clients, session helpers, queries, plans, validation, formatting, storage rules
+src/lib/security      CSP builder, upload signature checks and image metadata stripping
 supabase/migrations   schema, RLS & guard triggers, workflow functions, storage buckets & policies
+supabase/functions    billing-webhook edge function (not deployed; see its README)
 supabase/seed.sql     LOCAL demo data only (every row labelled "DEMO DATA — NOT A REAL LISTING")
 tests/db              database security and journey tests (PGlite)
 tests/unit            validation, formatting and parsing tests
@@ -43,10 +45,14 @@ The tab and home-screen icons are generated from the tile: `src/app/icon.png` an
 
 - **RLS on every table.** Public visitors can read published listings only. Owners edit only their own drafts. Applications are visible only to the applicant, the receiving creator and admins. Lease workspaces are visible only to the two parties and admins.
 - **Guard triggers** stop clients changing protected columns (status, review flags, demo flag, suspension). State changes happen only through `SECURITY DEFINER` functions that re-check the caller: submit for review, moderation, accept or decline applications, lease terms, acknowledgements, status and handover.
-- **Accounts.** Each sign-up gets four rows, created by one trigger in the same transaction as the auth user, so no account is ever half created. The four rows are `profiles_public` (an anonymous display name `user_xxxxxxxx`, roles, niches; readable by anyone), `profiles_private` (email, phone, legal name; owner and admins only), `entitlements` (DLE plan; the owner can read it, only the service role writes it) and `operator_prefs` (owner and admins only).
+- **Accounts.** Each sign-up gets four rows, created by one trigger in the same transaction as the auth user, so no account is ever half created. The four rows are `profiles_public` (an anonymous display name and handle `userxxxxxxxx`, roles, niches; readable by anyone), `profiles_private` (email, phone, legal name; owner and admins only), `entitlements` (DLE plan; the owner can read it, only the service role writes it) and `operator_prefs` (owner and admins only).
 - **Admins** come only from the JWT claim `app_metadata.role = 'admin'`. `app_metadata` can be changed only with the service role, never by the user, so sign-up data cannot grant admin rights. The database checks the same claim in `public.is_admin()`.
 - **Storage:** `project-media` is public-read, with writes limited to the owner's folder of an editable project. `project-evidence` is **private**, readable only by its uploader and admins through 5-minute signed URLs. Both buckets enforce MIME types and size limits, and the server verifies every upload before recording it.
-- The service-role key is **not used** anywhere in the app. (Phase 2's payment webhook will be the only place that uses it, server-side, to write `entitlements`.)
+- **Plans** (`src/lib/plans.ts`, mirrored in `20261208000400_plans.sql`) are enforced in Postgres, not only in the UI. Free members can browse, save and draft. Basic ($29/month) unlocks submitting listings, applying, metric values and the lease workspace. Pro ($99 per 3 months, capped at 15 seats by a trigger) adds recommendations, priority review and a badge. Accepting or declining applications, an existing lease and deleting your account are always free. An hourly pg_cron job (`enforce_plan_expiry`) pauses published listings when a plan ends and resumes them on renewal.
+- **Public profiles** live at `/u/<handle>`. Visitors can read only the public columns of `profiles_public` (column grants); members read their own full row through the `my_profile` view, admins through `admin_profiles`. Handles can change once per 30 days, and old handles stay reserved for 30 days.
+- **Rate limits** in Postgres: 10 applications, 10 reports and 5 plan requests per day; 3 handle changes per 30 days.
+- **Headers:** a nonce-based CSP (no `unsafe-eval` in production), HSTS, `X-Frame-Options: DENY`, nosniff, Referrer-Policy and Permissions-Policy. Uploads are checked by magic bytes, and image metadata (EXIF, GPS) is stripped.
+- The service-role key is **not used** anywhere in the Next.js app. `npm run build` fails if it ever appears in the browser bundle. The only code that uses it is the `billing-webhook` edge function, server-side, to write `entitlements`.
 
 ## Local development
 
@@ -102,17 +108,18 @@ npm run build       # on low-memory machines: NEXT_BUILD_CPUS=1 npm run build
    - On the Google OAuth consent screen, set the app name, support email and logo, then publish the app so it is not limited to test users.
    - Set `NEXT_PUBLIC_GOOGLE_AUTH=true` in Vercel (and in `.env.local` for development). New Google users land on onboarding. Google's name for them is stored privately and is never shown to other members.
    - Never commit the downloaded `client_secret_*.json` file. It is already in `.gitignore`.
-4. **Grant the first admin** in the SQL editor, after that person has signed up. The change takes effect when they next sign in, because the role travels in their login token:
+4. **Enable pg_cron** (Database → Extensions) before applying `20261208000400_plans.sql`, so the hourly plan-expiry job is scheduled. Members with no paid plan cannot keep listings published, so grant plans (including your own) at `/admin/plans`. Until a payment provider is connected, members request a plan at `/pricing/request` and an admin grants it there.
+5. **Grant the first admin** in the SQL editor, after that person has signed up. The change takes effect when they next sign in, because the role travels in their login token:
    ```sql
    update auth.users
       set raw_app_meta_data = coalesce(raw_app_meta_data, '{}'::jsonb) || '{"role": "admin"}'
     where email = 'admin@yourdomain.com';
    ```
    To remove admin rights, run the same update with `raw_app_meta_data - 'role'`.
-5. **Vercel:** import the repository and set `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `NEXT_PUBLIC_BRAND_NAME`, `NEXT_PUBLIC_CONTACT_EMAIL`, `NEXT_PUBLIC_SHOW_DEMO_DATA=false`, and `NEXT_PUBLIC_GOOGLE_AUTH` (`true` once Google is set up). Deploy.
-6. **Smoke test production:** sign up, onboard as a creator by pasting a project URL, finish the draft listing and submit it with evidence, approve it as admin, apply as a second account, accept, and complete the lease workflow.
-7. **Before public launch:** replace the draft Terms and Privacy pages (`/legal/*`) with professionally reviewed versions, and set a real contact address.
+6. **Vercel:** import the repository and set `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `NEXT_PUBLIC_BRAND_NAME`, `NEXT_PUBLIC_CONTACT_EMAIL`, `NEXT_PUBLIC_SHOW_DEMO_DATA=false`, and `NEXT_PUBLIC_GOOGLE_AUTH` (`true` once Google is set up). Deploy.
+7. **Smoke test production:** sign up, onboard as a creator by pasting a project URL, finish the draft listing and submit it with evidence, approve it as admin, apply as a second account, accept, and complete the lease workflow.
+8. **Before public launch:** replace the draft Terms and Privacy pages (`/legal/*`) with professionally reviewed versions, and set a real contact address.
 
 ## Out of scope for this release (by design)
 
-Payment collection, payouts, escrow, e-signatures, messaging beyond lease notes, transactional email beyond Supabase Auth emails, and subscriptions or featured listings. The data model leaves room for a licensed payment provider integration later.
+Collecting lease payments, payouts, escrow, e-signatures, messaging beyond lease notes, transactional email beyond Supabase Auth emails, and featured listings. DLE plans are granted by an admin for now; online checkout plugs into `supabase/functions/billing-webhook` once a payment provider is chosen.

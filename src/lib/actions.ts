@@ -1,10 +1,13 @@
 import type { FieldErrors } from "@/lib/validations";
+import { planRequiredFromError, type PaidPlan } from "@/lib/plans";
 
 export type ActionState<T = undefined> = {
   ok: boolean;
   message?: string;
   fieldErrors?: FieldErrors;
   data?: T;
+  /** Set when the action needs a paid plan: the UI opens the upgrade dialog instead of showing an error. */
+  upgrade?: PaidPlan;
 } | null;
 
 interface PgLikeError {
@@ -21,6 +24,12 @@ export function toUserMessage(error: PgLikeError | null | undefined, fallback = 
   if (!error) return fallback;
   const code = error.code ?? "";
   const message = error.message ?? "";
+
+  // Errors our own SQL raises with a machine-readable prefix and a user-facing sentence.
+  const tagged = /^(?:ERROR:\s*)?(RATE_LIMITED|PRO_SEATS_FULL|HANDLE_[A-Z_]+):\s*([\s\S]+)$/.exec(message);
+  if (tagged) return tagged[2]!.trim();
+  const plan = planRequiredFromError(error);
+  if (plan) return `This needs the ${plan === "pro" ? "Pro" : "Basic"} plan.`;
 
   if (SAFE_WORKFLOW_CODES.has(code) && message && !/violates check constraint/.test(message)) {
     return message.replace(/^ERROR:\s*/, "");
@@ -46,4 +55,26 @@ export function toUserMessage(error: PgLikeError | null | undefined, fallback = 
 
 export function fail(message: string, fieldErrors?: FieldErrors): ActionState<never> {
   return { ok: false, message, fieldErrors };
+}
+
+/** A failure that asks for a paid plan; the client shows the upgrade dialog. */
+export function needsPlan(plan: PaidPlan, message?: string): ActionState<never> {
+  return { ok: false, upgrade: plan, message: message ?? `This needs the ${plan === "pro" ? "Pro" : "Basic"} plan.` };
+}
+
+/**
+ * Map a database error from a plan-gated call. 'PLAN_REQUIRED:<plan>' always becomes an
+ * upgrade prompt; a bare permission error (42501, e.g. an RLS refusal) does too when the
+ * caller is known to be below the plan the action needs.
+ */
+export function failFromError(
+  error: { code?: string; message?: string } | null | undefined,
+  gate?: { plan: PaidPlan; viewerHasIt: boolean },
+): ActionState<never> {
+  const plan = planRequiredFromError(error);
+  if (plan) return needsPlan(plan);
+  if (gate && !gate.viewerHasIt && (error?.code === "42501" || /row-level security/i.test(error?.message ?? ""))) {
+    return needsPlan(gate.plan);
+  }
+  return fail(toUserMessage(error));
 }

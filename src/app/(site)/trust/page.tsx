@@ -55,10 +55,15 @@ export default function TrustPage() {
             arrangement in a written agreement suitable for your jurisdiction. The platform does not hold funds or provide escrow.
           </p>
           <p>
-            To report a concern, use the report link on any listing or contact{" "}
-            <a className="text-amalfi hover:underline" href={`mailto:${siteConfig.contactEmail}`}>
-              {siteConfig.contactEmail}
-            </a>
+            To report a concern, use the report link on any listing
+            {siteConfig.contactEmail ? (
+              <>
+                {" "}or contact{" "}
+                <a className="text-amalfi hover:underline" href={`mailto:${siteConfig.contactEmail}`}>
+                  {siteConfig.contactEmail}
+                </a>
+              </>
+            ) : null}
             .
           </p>
         </Prose>

@@ -20,9 +20,8 @@ export default async function OnboardingPage({ searchParams }: PageProps<"/onboa
         <LogoTile />
         <h1 className="mt-6 text-2xl font-semibold tracking-tight text-ink">Set up your account</h1>
         <p className="mt-2 mb-8 text-sm leading-relaxed text-muted">
-          Three quick steps. You appear as{" "}
-          <span className="font-medium text-ink">{user.profile?.display_name ?? "an anonymous member"}</span> until you
-          choose a display name in Settings. Your email and real name are never shown to other members.
+          Three quick steps. Only your display name is public; your email and real name are never shown to other
+          members.
         </p>
         <OnboardingWizard action={completeOnboarding.bind(null, next)} />
       </div>

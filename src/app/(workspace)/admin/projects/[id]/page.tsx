@@ -36,7 +36,7 @@ export default async function AdminProjectReviewPage({ params }: PageProps<"/adm
     supabase.from("project_metrics").select("*").eq("project_id", id),
     supabase.from("lease_terms").select("*").eq("project_id", id).maybeSingle(),
     supabase.from("project_reviews").select("*").eq("project_id", id).order("created_at", { ascending: false }),
-    supabase.from("profiles_public").select("*").eq("id", project.creator_id).maybeSingle(),
+    supabase.from("admin_profiles").select("*").eq("id", project.creator_id).maybeSingle(),
     listReports("all", id),
   ]);
   const mediaRows = (media.data ?? []) as ProjectMedia[];
@@ -257,7 +257,7 @@ export default async function AdminProjectReviewPage({ params }: PageProps<"/adm
               <p className="text-sm">
                 <span className="text-muted">Demo URL: </span>
                 {project.demo_url ? (
-                  <a href={project.demo_url} target="_blank" rel="noopener noreferrer nofollow" className="font-medium text-amalfi hover:underline">
+                  <a href={project.demo_url} target="_blank" rel="nofollow noopener noreferrer ugc" className="font-medium text-amalfi hover:underline">
                     {project.demo_url}
                   </a>
                 ) : (

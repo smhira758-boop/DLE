@@ -3,7 +3,7 @@ import { CircleAlert, FolderSearch, Store } from "lucide-react";
 import { LinkButton } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Pagination } from "@/components/ui/misc";
-import { MarketplaceShell } from "@/components/marketplace/marketplace-shell";
+import { MarketplaceHeader, MarketplaceShell } from "@/components/marketplace/marketplace-shell";
 import { ProjectCard } from "@/components/marketplace/project-card";
 import { searchListings } from "@/lib/queries/marketplace";
 import {
@@ -25,16 +25,7 @@ export default async function MarketplacePage({ searchParams }: PageProps<"/mark
 
   return (
     <div className="container-page pt-12 pb-24 sm:pt-16">
-      <header className="max-w-3xl pb-10">
-        <p className="eyebrow">Marketplace</p>
-        <h1 className="mt-3 text-[36px] leading-[1.05] font-semibold tracking-tight text-ink sm:text-[52px]">
-          Explore projects to operate
-        </h1>
-        <p className="mt-4 max-w-2xl text-[17px] leading-relaxed text-muted">
-          Every listing has been reviewed before publication. Figures marked creator reported have not been independently
-          checked.
-        </p>
-      </header>
+      <MarketplaceHeader />
 
       <MarketplaceShell filters={filters} total={result.total}>
         {result.error ? (

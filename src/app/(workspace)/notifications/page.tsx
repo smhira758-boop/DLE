@@ -26,7 +26,7 @@ export default async function NotificationsPage() {
   const unread = items.filter((n) => !n.read_at).length;
 
   return (
-    <div className="container-page max-w-3xl py-8 lg:py-12">
+    <div className="max-w-3xl">
       <PageHeader
         title="Notifications"
         description={unread ? `${unread} unread` : "You are all caught up."}

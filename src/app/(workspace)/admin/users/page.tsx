@@ -41,7 +41,7 @@ export default async function AdminUsersPage({ searchParams }: PageProps<"/admin
           <ul className="divide-y divide-line">
             {users.map((u) => (
               <li key={u.id} className="flex flex-wrap items-center gap-4 px-5 py-4 sm:px-6">
-                <Avatar name={u.display_name} />
+                <Avatar name={u.display_name} id={u.id} />
                 <div className="min-w-0 flex-1">
                   <p className="flex flex-wrap items-center gap-2 text-sm font-medium text-ink">
                     {u.display_name || "Unnamed member"}

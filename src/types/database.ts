@@ -149,6 +149,30 @@ export type Database = {
         }
         Relationships: []
       }
+      handle_history: {
+        Row: {
+          id: string
+          handle: string
+          user_id: string
+          released_at: string
+          reserved_until: string
+        }
+        Insert: {
+          id?: string
+          handle: string
+          user_id: string
+          released_at?: string
+          reserved_until?: string
+        }
+        Update: {
+          id?: string
+          handle?: string
+          user_id?: string
+          released_at?: string
+          reserved_until?: string
+        }
+        Relationships: []
+      }
       lease_agreements: {
         Row: {
           id: string
@@ -512,6 +536,33 @@ export type Database = {
         }
         Relationships: []
       }
+      plan_requests: {
+        Row: {
+          id: string
+          user_id: string
+          plan: string
+          message: string | null
+          status: string
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          user_id?: string
+          plan: string
+          message?: string | null
+          status?: string
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          plan?: string
+          message?: string | null
+          status?: string
+          created_at?: string
+        }
+        Relationships: []
+      }
       profiles_private: {
         Row: {
           id: string
@@ -558,6 +609,8 @@ export type Database = {
           onboarded: boolean | null
           avg_response_hrs: number | null
           last_active_at: string
+          handle: string
+          handle_changed_at: string | null
         }
         Insert: {
           id: string
@@ -577,6 +630,8 @@ export type Database = {
           onboarded?: never
           avg_response_hrs?: number | null
           last_active_at?: string
+          handle: string
+          handle_changed_at?: string | null
         }
         Update: {
           id?: string
@@ -596,6 +651,8 @@ export type Database = {
           onboarded?: never
           avg_response_hrs?: number | null
           last_active_at?: string
+          handle?: string
+          handle_changed_at?: string | null
         }
         Relationships: []
       }
@@ -822,6 +879,7 @@ export type Database = {
           published_at: string | null
           created_at: string
           updated_at: string
+          paused_reason: string | null
         }
         Insert: {
           id?: string
@@ -851,6 +909,7 @@ export type Database = {
           published_at?: string | null
           created_at?: string
           updated_at?: string
+          paused_reason?: string | null
         }
         Update: {
           id?: string
@@ -880,6 +939,7 @@ export type Database = {
           published_at?: string | null
           created_at?: string
           updated_at?: string
+          paused_reason?: string | null
         }
         Relationships: [
           {
@@ -988,8 +1048,56 @@ export type Database = {
           },
         ]
       }
+      webhook_events: {
+        Row: {
+          provider: string
+          event_id: string
+          received_at: string
+          payload: Json
+          processed_at: string | null
+        }
+        Insert: {
+          provider: string
+          event_id: string
+          received_at?: string
+          payload: Json
+          processed_at?: string | null
+        }
+        Update: {
+          provider?: string
+          event_id?: string
+          received_at?: string
+          payload?: Json
+          processed_at?: string | null
+        }
+        Relationships: []
+      }
     }
     Views: {
+      admin_profiles: {
+        Row: {
+          id: string | null
+          display_name: string | null
+          headline: string | null
+          bio: string | null
+          avatar_url: string | null
+          website_url: string | null
+          onboarded_at: string | null
+          suspended_at: string | null
+          created_at: string | null
+          updated_at: string | null
+          niches: string[] | null
+          region: string | null
+          is_creator: boolean | null
+          is_operator: boolean | null
+          onboarded: boolean | null
+          avg_response_hrs: number | null
+          last_active_at: string | null
+          handle: string | null
+          handle_changed_at: string | null
+        }
+        Relationships: []
+      }
       marketplace_listings: {
         Row: {
           id: string | null
@@ -1012,6 +1120,30 @@ export type Database = {
           available_durations: number[] | null
           allows_custom_duration: boolean | null
           cover_path: string | null
+        }
+        Relationships: []
+      }
+      my_profile: {
+        Row: {
+          id: string | null
+          display_name: string | null
+          headline: string | null
+          bio: string | null
+          avatar_url: string | null
+          website_url: string | null
+          onboarded_at: string | null
+          suspended_at: string | null
+          created_at: string | null
+          updated_at: string | null
+          niches: string[] | null
+          region: string | null
+          is_creator: boolean | null
+          is_operator: boolean | null
+          onboarded: boolean | null
+          avg_response_hrs: number | null
+          last_active_at: string | null
+          handle: string | null
+          handle_changed_at: string | null
         }
         Relationships: []
       }
@@ -1045,6 +1177,12 @@ export type Database = {
         }
         Returns: undefined
       }
+      admin_close_plan_request: {
+        Args: {
+          p_request_id: string | null
+        }
+        Returns: undefined
+      }
       admin_list_admin_ids: {
         Args: {
           p_user_ids: string[] | null
@@ -1074,6 +1212,15 @@ export type Database = {
         }
         Returns: undefined
       }
+      admin_set_plan: {
+        Args: {
+          p_user_id: string | null
+          p_plan: string | null
+          p_months: number | null
+          p_note?: string | null
+        }
+        Returns: undefined
+      }
       admin_set_user_suspension: {
         Args: {
           p_user_id: string | null
@@ -1094,6 +1241,12 @@ export type Database = {
         Args: never
         Returns: string[]
       }
+      can_read_metric_values: {
+        Args: {
+          p_project_id: string | null
+        }
+        Returns: boolean
+      }
       can_view_project: {
         Args: {
           p_project_id: string | null
@@ -1112,12 +1265,41 @@ export type Database = {
         }
         Returns: string
       }
+      current_plan: {
+        Args: never
+        Returns: string
+      }
       decline_application: {
         Args: {
           p_application_id: string | null
           p_note?: string | null
         }
         Returns: undefined
+      }
+      get_public_profile: {
+        Args: {
+          p_handle: string | null
+        }
+        Returns: {
+          id: string
+          handle: string
+          display_name: string
+          headline: string
+          bio: string
+          avatar_url: string
+          website_url: string
+          niches: string[]
+          is_creator: boolean
+          is_operator: boolean
+          created_at: string
+          is_pro: boolean
+        }[]
+      }
+      has_plan: {
+        Args: {
+          p_min: string | null
+        }
+        Returns: boolean
       }
       is_admin: {
         Args: never
@@ -1139,9 +1321,24 @@ export type Database = {
         }
         Returns: boolean
       }
+      is_reserved_handle: {
+        Args: {
+          p_handle: string | null
+        }
+        Returns: boolean
+      }
       is_suspended: {
         Args: never
         Returns: boolean
+      }
+      listing_metric_flags: {
+        Args: {
+          p_project_id: string | null
+        }
+        Returns: {
+          metric: Database["public"]["Enums"]["metric_key"]
+          evidence_status: Database["public"]["Enums"]["metric_evidence"]
+        }[]
       }
       mark_notifications_read: {
         Args: {
@@ -1149,11 +1346,31 @@ export type Database = {
         }
         Returns: undefined
       }
+      pro_seat_limit: {
+        Args: never
+        Returns: number
+      }
+      pro_seats_left: {
+        Args: never
+        Returns: number
+      }
+      pro_user_ids: {
+        Args: {
+          p_user_ids: string[] | null
+        }
+        Returns: string[]
+      }
       project_is_editable: {
         Args: {
           p_project_id: string | null
         }
         Returns: boolean
+      }
+      set_handle: {
+        Args: {
+          p_handle: string | null
+        }
+        Returns: string
       }
       set_handover_item: {
         Args: {

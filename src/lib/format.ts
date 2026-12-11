@@ -87,11 +87,32 @@ export function formatDateTime(value: string | null | undefined) {
   return Number.isNaN(d.getTime()) ? "—" : dateTimeFormatter.format(d);
 }
 
+/** Matches the anonymous name every account starts with, e.g. "user_1a2b3c4d". */
+export const DEFAULT_DISPLAY_NAME = /^user_[0-9a-f]{8}$/;
+
+export function isDefaultDisplayName(name: string | null | undefined) {
+  return DEFAULT_DISPLAY_NAME.test((name ?? "").trim());
+}
+
+/**
+ * Up to two initials for an avatar. Default handles use their id characters rather
+ * than "U", and one-word names use their first two letters.
+ */
 export function initials(name: string | null | undefined) {
   const clean = (name || "").trim();
   if (!clean) return "?";
-  const parts = clean.split(/\s+/).slice(0, 2);
-  return parts.map((p) => p[0]!.toUpperCase()).join("");
+  if (isDefaultDisplayName(clean)) return clean.slice(5, 7).toUpperCase();
+  const words = clean.split(/[\s._-]+/).filter((w) => /[\p{L}\p{N}]/u.test(w));
+  if (words.length === 0) return "?";
+  if (words.length === 1) return [...words[0]!].slice(0, 2).join("").toUpperCase();
+  return (words[0]![0]! + words[1]![0]!).toUpperCase();
+}
+
+/** A stable avatar hue for a user id (or any string). */
+export function avatarHue(seed: string | null | undefined) {
+  let hash = 0;
+  for (const ch of seed ?? "") hash = (hash * 31 + ch.charCodeAt(0)) | 0;
+  return Math.abs(hash) % 360;
 }
 
 export function displayName(name: string | null | undefined) {

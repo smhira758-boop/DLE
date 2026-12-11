@@ -17,6 +17,10 @@ import { getSessionUser } from "@/lib/auth/session";
 import { formatDate } from "@/lib/format";
 import { categoryLabel, stageLabel } from "@/lib/labels";
 import { getProjectBySlug, getViewerContext } from "@/lib/queries/projects";
+import { UpgradeButton } from "@/components/plans/upgrade-dialog";
+import { ProBadge } from "@/components/plans/pro-badge";
+import { atLeast } from "@/lib/plans";
+import { getPlan, getProUserIds } from "@/lib/queries/plan";
 import { publicMediaUrl } from "@/lib/storage";
 
 export async function generateMetadata({ params }: PageProps<"/projects/[slug]">): Promise<Metadata> {
@@ -40,9 +44,15 @@ export default async function ProjectPage({ params }: PageProps<"/projects/[slug
   const bundle = await getProjectBySlug(slug);
   if (!bundle) notFound();
 
-  const { project, media, metrics, terms, creator, creatorPublishedCount } = bundle;
+  const { project, media, metrics, metricFlags, terms, creator, creatorPublishedCount } = bundle;
   const user = await getSessionUser();
-  const viewer = await getViewerContext(project.id, user?.id ?? null);
+  const [viewer, { plan }, pros] = await Promise.all([
+    getViewerContext(project.id, user?.id ?? null),
+    getPlan(),
+    getProUserIds([project.creator_id]),
+  ]);
+  const creatorIsPro = pros.has(project.creator_id);
+  const hasBasic = atLeast(plan, "basic");
   const isOwner = user?.id === project.creator_id;
   const isPublished = project.status === "published";
   const path = `/projects/${project.slug}`;
@@ -71,6 +81,13 @@ export default async function ProjectPage({ params }: PageProps<"/projects/[slug
             View your applications
           </LinkButton>
         </div>
+      );
+    }
+    if (user && !hasBasic) {
+      return (
+        <UpgradeButton plan="basic" feature="apply" variant="primary" size="lg" className="w-full">
+          Apply to operate this project
+        </UpgradeButton>
       );
     }
     return (
@@ -127,7 +144,7 @@ export default async function ProjectPage({ params }: PageProps<"/projects/[slug
               <a
                 href={project.website_url}
                 target="_blank"
-                rel="noopener noreferrer nofollow"
+                rel="nofollow noopener noreferrer ugc"
                 className="inline-flex h-10 items-center gap-2 rounded-full px-4 text-sm font-medium text-amalfi hover:bg-amalfi-soft"
               >
                 Visit website <ExternalLink className="size-4" />
@@ -160,7 +177,7 @@ export default async function ProjectPage({ params }: PageProps<"/projects/[slug
                   <a
                     href={project.demo_url}
                     target="_blank"
-                    rel="noopener noreferrer nofollow"
+                    rel="nofollow noopener noreferrer ugc"
                     className="inline-flex items-center gap-1.5 text-sm font-medium text-amalfi hover:underline"
                   >
                     Open demo <ArrowUpRight className="size-4" />
@@ -258,7 +275,21 @@ export default async function ProjectPage({ params }: PageProps<"/projects/[slug
               title="Performance information"
               description="Optional figures supplied by the creator. Each figure shows its evidence status. Reviewing ownership evidence does not verify these figures."
             >
-              <MetricsTable metrics={metrics} />
+              <MetricsTable
+                metrics={metrics}
+                flags={metricFlags}
+                unlock={
+                  user ? (
+                    <UpgradeButton plan="basic" feature="metric_values" variant="secondary" size="sm">
+                      Unlock with Basic
+                    </UpgradeButton>
+                  ) : (
+                    <LinkButton href={`/auth/sign-in?next=${encodeURIComponent(path)}`} variant="secondary" size="sm">
+                      Sign in to unlock with Basic
+                    </LinkButton>
+                  )
+                }
+              />
             </Section>
 
             {terms ? (
@@ -285,9 +316,14 @@ export default async function ProjectPage({ params }: PageProps<"/projects/[slug
                 <CardBody>
                   <p className="eyebrow">Creator</p>
                   <div className="mt-4 flex items-center gap-3">
-                    <Avatar name={creator.display_name} size="lg" />
+                    <Avatar name={creator.display_name} id={creator.id} size="lg" />
                     <div className="min-w-0">
-                      <p className="truncate font-medium text-ink">{creator.display_name || "Creator"}</p>
+                      <p className="flex items-center gap-2 font-medium text-ink">
+                        <Link href={`/u/${creator.handle}`} className="truncate hover:underline">
+                          {creator.display_name || "Creator"}
+                        </Link>
+                        {creatorIsPro ? <ProBadge /> : null}
+                      </p>
                       {creator.headline ? <p className="truncate text-sm text-muted">{creator.headline}</p> : null}
                     </div>
                   </div>

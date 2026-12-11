@@ -3,6 +3,7 @@
 import { useCallback, useState, useTransition, type FormEvent } from "react";
 import { toast } from "sonner";
 import type { ActionState } from "@/lib/actions";
+import type { PaidPlan } from "@/lib/plans";
 
 interface Options<T> {
   successMessage?: string | ((state: NonNullable<ActionState<T>>) => string | undefined);
@@ -26,6 +27,8 @@ export function useFormAction<T = undefined>(
 ) {
   const [state, setState] = useState<ActionState<T>>(null);
   const [pending, startTransition] = useTransition();
+  // Set when the action needs a paid plan; the form renders <UpgradeDialog> for it.
+  const [upgrade, setUpgrade] = useState<PaidPlan | null>(null);
 
   const onSubmit = useCallback(
     (event: FormEvent<HTMLFormElement>) => {
@@ -44,6 +47,8 @@ export function useFormAction<T = undefined>(
             if (msg ?? result.message) toast.success(msg ?? result.message);
             if (options.resetOnSuccess) form.reset();
             options.onSuccess?.(result, form);
+          } else if (result.upgrade) {
+            setUpgrade(result.upgrade);
           } else {
             toast.error(result.message ?? "Please check the highlighted fields.");
             const firstInvalid = result.fieldErrors ? Object.keys(result.fieldErrors)[0] : undefined;
@@ -66,5 +71,7 @@ export function useFormAction<T = undefined>(
 
   const fieldError = useCallback((name: string) => state?.fieldErrors?.[name], [state]);
 
-  return { state, pending, onSubmit, fieldError };
+  const clearUpgrade = useCallback(() => setUpgrade(null), []);
+
+  return { state, pending, onSubmit, fieldError, upgrade, clearUpgrade };
 }

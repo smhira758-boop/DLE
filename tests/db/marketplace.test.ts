@@ -36,6 +36,11 @@ beforeAll(async () => {
   await db.grantAdmin(adminX);
   await db.admin(`update public.profiles_public set is_creator = true, onboarded_at = now() where id in ($1, $2)`, [creatorA, creatorB]);
   await db.admin(`update public.profiles_public set is_operator = true, onboarded_at = now() where id in ($1, $2)`, [operatorO, operatorP]);
+  // Listing and applying need Basic (see plans.test.ts for the Free-plan rules).
+  await db.admin(
+    `update public.entitlements set plan = 'basic', status = 'active', current_period_end = now() + interval '1 month' where user_id in ($1, $2, $3, $4)`,
+    [creatorA, creatorB, operatorO, operatorP],
+  );
 }, 60_000);
 
 describe("accounts and admin privileges", () => {
@@ -203,7 +208,7 @@ describe("creator listing journey", () => {
   });
 
   it("does not mark metrics as reviewed when ownership is reviewed", async () => {
-    const m = await db.as(null, `select evidence_status from public.project_metrics where project_id = $1`, [projectId]);
+    const m = await db.as(null, `select evidence_status from public.listing_metric_flags($1)`, [projectId]);
     expect(m[0].evidence_status).toBe("creator_reported");
   });
 

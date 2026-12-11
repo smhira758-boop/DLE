@@ -2522,3 +2522,871 @@ begin
   return v_lease_id;
 end;
 $$;
+
+-- ===== 20261208000400_plans.sql =====
+-- DLE — plans: what each subscription unlocks, enforced by the database.
+--
+--   free   browse, save, draft listings, see which metrics a listing has (not the values)
+--   basic  submit listings for review, apply to operate, see metric values
+--   pro    basic + concierge matches, priority review, Pro badge (at most 15 active seats)
+--
+-- The UI only hints at these rules; the functions and policies below refuse anything
+-- a member has not paid for. Keep in step with src/lib/plans.ts.
+--
+-- Never blocked by plan: deciding applications you received, working in an existing
+-- lease, reading your own data and notifications.
+--
+-- Payments are not wired up yet. Entitlements are written by admin_set_plan() (manual
+-- grants) and, later, by the billing webhook running with the service role.
+
+-- ---------------------------------------------------------------------------
+-- Plan lookups
+-- ---------------------------------------------------------------------------
+create or replace function public.pro_seat_limit()
+returns integer
+language sql
+immutable
+set search_path = ''
+as $$
+  select 15;
+$$;
+grant execute on function public.pro_seat_limit() to anon, authenticated;
+
+-- The plan a member effectively has right now. A paid plan counts only while it is
+-- active or trialing and its period has not ended; anything else is 'free'.
+create or replace function public._plan_of(p_user_id uuid)
+returns text
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select coalesce((
+    select e.plan
+      from public.entitlements e
+     where e.user_id = p_user_id
+       and e.status in ('active', 'trialing')
+       and (e.current_period_end is null or e.current_period_end > now())
+  ), 'free');
+$$;
+revoke execute on function public._plan_of(uuid) from public, anon, authenticated;
+
+create or replace function public.current_plan()
+returns text
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select public._plan_of(auth.uid());
+$$;
+revoke execute on function public.current_plan() from public, anon;
+grant execute on function public.current_plan() to authenticated;
+
+create or replace function public.has_plan(p_min text)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select case p_min
+    when 'free' then true
+    when 'basic' then public._plan_of(auth.uid()) in ('basic', 'pro')
+    when 'pro' then public._plan_of(auth.uid()) = 'pro'
+    else false
+  end;
+$$;
+revoke execute on function public.has_plan(text) from public, anon;
+grant execute on function public.has_plan(text) to authenticated;
+
+-- Public counter for the pricing page.
+create or replace function public.pro_seats_left()
+returns integer
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select greatest(0, public.pro_seat_limit() - count(*))::integer
+    from public.entitlements e
+   where e.plan = 'pro'
+     and e.status in ('active', 'trialing')
+     and (e.current_period_end is null or e.current_period_end > now());
+$$;
+revoke execute on function public.pro_seats_left() from public;
+grant execute on function public.pro_seats_left() to anon, authenticated;
+
+-- Pro badges: which of these members currently hold Pro. The badge is public anyway.
+create or replace function public.pro_user_ids(p_user_ids uuid[])
+returns setof uuid
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select u from unnest(p_user_ids[1:200]) u where public._plan_of(u) = 'pro';
+$$;
+revoke execute on function public.pro_user_ids(uuid[]) from public;
+grant execute on function public.pro_user_ids(uuid[]) to anon, authenticated;
+
+-- ---------------------------------------------------------------------------
+-- Pro seat cap, enforced on every write (admin grants and the webhook alike).
+-- ---------------------------------------------------------------------------
+create or replace function public.guard_pro_seats()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_new_active boolean := new.plan = 'pro' and new.status in ('active', 'trialing')
+    and (new.current_period_end is null or new.current_period_end > now());
+  v_old_active boolean := tg_op = 'UPDATE' and old.plan = 'pro' and old.status in ('active', 'trialing')
+    and (old.current_period_end is null or old.current_period_end > now());
+begin
+  if v_new_active and not v_old_active then
+    -- Serialise seat checks so two grants cannot both take the last seat.
+    perform pg_advisory_xact_lock(hashtext('dle.pro_seats'));
+    if (
+      select count(*)
+        from public.entitlements e
+       where e.user_id <> new.user_id
+         and e.plan = 'pro'
+         and e.status in ('active', 'trialing')
+         and (e.current_period_end is null or e.current_period_end > now())
+    ) >= public.pro_seat_limit() then
+      raise exception 'PRO_SEATS_FULL: All % Pro seats are taken.', public.pro_seat_limit()
+        using errcode = 'P0001';
+    end if;
+  end if;
+  return new;
+end;
+$$;
+revoke execute on function public.guard_pro_seats() from public;
+create trigger entitlements_pro_seats before insert or update on public.entitlements
+  for each row execute function public.guard_pro_seats();
+
+-- ---------------------------------------------------------------------------
+-- Projects: a listing paused because its creator's plan ended.
+-- ---------------------------------------------------------------------------
+alter table public.projects
+  add column paused_reason text check (paused_reason is null or paused_reason in ('plan_expired'));
+
+-- The reason only makes sense while the listing is paused.
+create or replace function public.clear_paused_reason()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if new.status <> 'paused' then
+    new.paused_reason := null;
+  end if;
+  return new;
+end;
+$$;
+revoke execute on function public.clear_paused_reason() from public;
+create trigger projects_paused_reason before update on public.projects
+  for each row execute function public.clear_paused_reason();
+
+-- Clients can no longer set paused_reason either.
+create or replace function public.guard_project_write()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if not public.is_client_context() then
+    return new;
+  end if;
+
+  if tg_op = 'INSERT' then
+    new.status := 'draft';
+    new.ownership_evidence_reviewed := false;
+    new.paused_by_admin := false;
+    new.paused_reason := null;
+    new.is_demo := false;
+    new.submitted_at := null;
+    new.reviewed_at := null;
+    new.published_at := null;
+    return new;
+  end if;
+
+  -- UPDATE
+  if new.creator_id is distinct from old.creator_id
+     or new.slug is distinct from old.slug
+     or new.status is distinct from old.status
+     or new.ownership_evidence_reviewed is distinct from old.ownership_evidence_reviewed
+     or new.paused_by_admin is distinct from old.paused_by_admin
+     or new.paused_reason is distinct from old.paused_reason
+     or new.is_demo is distinct from old.is_demo
+     or new.submitted_at is distinct from old.submitted_at
+     or new.reviewed_at is distinct from old.reviewed_at
+     or new.published_at is distinct from old.published_at
+     or new.created_at is distinct from old.created_at then
+    raise exception 'Protected project fields can only change through the review workflow'
+      using errcode = '42501';
+  end if;
+
+  if old.status not in ('draft', 'changes_requested') then
+    raise exception 'This listing cannot be edited in its current status (%)', old.status
+      using errcode = '42501';
+  end if;
+
+  return new;
+end;
+$$;
+
+-- ---------------------------------------------------------------------------
+-- Submitting a listing for review needs Basic.
+-- ---------------------------------------------------------------------------
+create or replace function public.submit_project_for_review(p_project_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := public._require_user();
+  v_project public.projects;
+  v_missing text[] := '{}';
+begin
+  if not public.has_plan('basic') then
+    raise exception 'PLAN_REQUIRED:basic' using errcode = '42501';
+  end if;
+
+  select * into v_project from public.projects where id = p_project_id for update;
+  if not found or v_project.creator_id <> v_uid then
+    raise exception 'Project not found' using errcode = 'P0002';
+  end if;
+  if v_project.status not in ('draft', 'changes_requested') then
+    raise exception 'Only drafts or listings with requested changes can be submitted';
+  end if;
+
+  if v_project.category is null then v_missing := array_append(v_missing, 'category'); end if;
+  if v_project.project_stage is null then v_missing := array_append(v_missing, 'project stage'); end if;
+  if char_length(coalesce(v_project.tagline, '')) < 10 then v_missing := array_append(v_missing, 'tagline'); end if;
+  if char_length(coalesce(v_project.description, '')) < 80 then v_missing := array_append(v_missing, 'description (80+ characters)'); end if;
+  if char_length(coalesce(v_project.operating_tasks, '')) < 20 then v_missing := array_append(v_missing, 'operator responsibilities'); end if;
+  if not exists (select 1 from public.project_media m where m.project_id = p_project_id and m.media_type = 'image') then
+    v_missing := array_append(v_missing, 'at least one screenshot');
+  end if;
+  if v_project.demo_url is null and not exists (
+    select 1 from public.project_media m where m.project_id = p_project_id and m.media_type = 'video'
+  ) then
+    v_missing := array_append(v_missing, 'a functionality demo (URL or video)');
+  end if;
+  if not exists (select 1 from public.project_evidence e where e.project_id = p_project_id) then
+    v_missing := array_append(v_missing, 'ownership evidence');
+  end if;
+  if not exists (select 1 from public.lease_terms t where t.project_id = p_project_id) then
+    v_missing := array_append(v_missing, 'lease terms');
+  end if;
+
+  if cardinality(v_missing) > 0 then
+    raise exception 'Listing is incomplete: %', array_to_string(v_missing, ', ')
+      using errcode = '23514';
+  end if;
+
+  update public.projects
+     set status = 'pending_review', submitted_at = now()
+   where id = p_project_id;
+
+  insert into public.project_reviews (project_id, actor_id, action)
+  values (p_project_id, v_uid, 'submitted');
+
+  perform public._notify(a, 'listing_submitted', 'Listing awaiting review',
+    'A listing was submitted for review: ' || v_project.title, '/admin/projects/' || p_project_id)
+  from public._admin_ids() a;
+end;
+$$;
+
+-- Creators can pause and resume their own listings, but resuming needs Basic, and a
+-- listing paused because the plan ended comes back only when the plan does.
+create or replace function public.set_project_visibility(p_project_id uuid, p_action text)
+returns public.project_status
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := public._require_user();
+  v_project public.projects;
+  v_next public.project_status;
+  v_log text;
+begin
+  select * into v_project from public.projects where id = p_project_id for update;
+  if not found or v_project.creator_id <> v_uid then
+    raise exception 'Project not found' using errcode = 'P0002';
+  end if;
+
+  if p_action = 'resume' and v_project.status = 'paused' and not public.has_plan('basic') then
+    raise exception 'PLAN_REQUIRED:basic' using errcode = '42501';
+  end if;
+
+  if p_action = 'pause' and v_project.status = 'published' then
+    v_next := 'paused'; v_log := 'creator_paused';
+  elsif p_action = 'resume' and v_project.status = 'paused' and not v_project.paused_by_admin
+        and v_project.paused_reason is null then
+    v_next := 'published'; v_log := 'creator_resumed';
+  elsif p_action = 'unpublish' and v_project.status in ('published', 'paused') and not v_project.paused_by_admin then
+    v_next := 'draft'; v_log := 'unpublished';
+  elsif p_action = 'withdraw' and v_project.status = 'pending_review' then
+    v_next := 'draft'; v_log := 'withdrawn';
+  else
+    raise exception 'That change is not available for this listing right now';
+  end if;
+
+  update public.projects
+     set status = v_next,
+         ownership_evidence_reviewed = case when v_next = 'draft' then false else ownership_evidence_reviewed end
+   where id = p_project_id;
+  insert into public.project_reviews (project_id, actor_id, action) values (p_project_id, v_uid, v_log);
+  return v_next;
+end;
+$$;
+
+-- ---------------------------------------------------------------------------
+-- Applying to operate needs Basic.
+-- ---------------------------------------------------------------------------
+drop policy applications_insert_own on public.applications;
+create policy applications_insert_own on public.applications for insert to authenticated
+  with check (
+    operator_id = auth.uid()
+    and not public.is_suspended()
+    and public.has_plan('basic')
+    and exists (
+      select 1 from public.projects p
+      where p.id = project_id and p.status = 'published' and p.creator_id <> auth.uid()
+    )
+  );
+
+-- ---------------------------------------------------------------------------
+-- Metric values: the owner, admins, operators already in a deal for the project,
+-- and Basic members for published listings. Everyone else sees only which metrics
+-- exist and whether they were reviewed (listing_metric_flags).
+-- ---------------------------------------------------------------------------
+create or replace function public.can_read_metric_values(p_project_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1 from public.projects p
+     where p.id = p_project_id
+       and (
+         p.creator_id = auth.uid()
+         or public.is_admin()
+         or exists (
+           select 1 from public.applications a
+            where a.project_id = p.id and a.operator_id = auth.uid() and a.status in ('pending', 'accepted')
+         )
+         or exists (select 1 from public.leases l where l.project_id = p.id and l.operator_id = auth.uid())
+         or (p.status = 'published' and public.has_plan('basic'))
+       )
+  );
+$$;
+revoke execute on function public.can_read_metric_values(uuid) from public, anon;
+grant execute on function public.can_read_metric_values(uuid) to authenticated;
+
+drop policy project_metrics_read on public.project_metrics;
+create policy project_metrics_read on public.project_metrics for select to authenticated
+  using (public.can_read_metric_values(project_id));
+revoke select on public.project_metrics from anon;
+
+create or replace function public.listing_metric_flags(p_project_id uuid)
+returns table (metric public.metric_key, evidence_status public.metric_evidence)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select m.metric, m.evidence_status
+    from public.project_metrics m
+    join public.projects p on p.id = m.project_id
+   where m.project_id = p_project_id
+     and p.status = 'published'
+   order by m.metric;
+$$;
+revoke execute on function public.listing_metric_flags(uuid) from public;
+grant execute on function public.listing_metric_flags(uuid) to anon, authenticated;
+
+-- ---------------------------------------------------------------------------
+-- Lapsed plans: published listings of creators without Basic are paused, and come
+-- back automatically once the plan is active again. Leases and received applications
+-- are never touched. Demo listings and admin-paused listings are left alone.
+-- ---------------------------------------------------------------------------
+create or replace function public.enforce_plan_expiry(p_user_id uuid default null)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row record;
+  v_changed integer := 0;
+begin
+  for v_row in
+    update public.projects p
+       set status = 'paused', paused_reason = 'plan_expired'
+     where p.status = 'published'
+       and not p.is_demo
+       and (p_user_id is null or p.creator_id = p_user_id)
+       and public._plan_of(p.creator_id) = 'free'
+    returning p.id, p.creator_id, p.title
+  loop
+    insert into public.project_reviews (project_id, actor_id, action, note)
+    values (v_row.id, null, 'paused', 'Paused automatically: the creator''s plan ended.');
+    perform public._notify(v_row.creator_id, 'listing_paused_plan', 'Listing paused: your plan ended',
+      v_row.title || ' is hidden from the marketplace until your plan is active again.', '/pricing');
+    v_changed := v_changed + 1;
+  end loop;
+
+  for v_row in
+    update public.projects p
+       set status = 'published', paused_reason = null
+     where p.status = 'paused'
+       and p.paused_reason = 'plan_expired'
+       and not p.paused_by_admin
+       and (p_user_id is null or p.creator_id = p_user_id)
+       and public._plan_of(p.creator_id) <> 'free'
+       and not exists (
+         select 1 from public.profiles_public pp where pp.id = p.creator_id and pp.suspended_at is not null
+       )
+    returning p.id, p.creator_id, p.title
+  loop
+    insert into public.project_reviews (project_id, actor_id, action, note)
+    values (v_row.id, null, 'unpaused', 'Visible again: the creator''s plan is active.');
+    perform public._notify(v_row.creator_id, 'listing_resumed_plan', 'Listing visible again',
+      v_row.title || ' is back in the marketplace.', '/dashboard');
+    v_changed := v_changed + 1;
+  end loop;
+
+  return v_changed;
+end;
+$$;
+revoke execute on function public.enforce_plan_expiry(uuid) from public, anon, authenticated;
+grant execute on function public.enforce_plan_expiry(uuid) to service_role;
+
+-- Run hourly where pg_cron is available (it is on Supabase; enable it under
+-- Database -> Extensions if this block is skipped).
+do $$
+begin
+  if exists (select 1 from pg_available_extensions where name = 'pg_cron') then
+    create extension if not exists pg_cron;
+    perform cron.schedule('dle-enforce-plan-expiry', '7 * * * *', 'select public.enforce_plan_expiry()');
+  end if;
+end;
+$$;
+
+-- ---------------------------------------------------------------------------
+-- Plan requests: until a payment provider exists, members ask for access and an
+-- admin grants it by hand.
+-- ---------------------------------------------------------------------------
+create table public.plan_requests (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  plan text not null check (plan in ('basic', 'pro')),
+  message text check (message is null or char_length(message) <= 1000),
+  status text not null default 'open' check (status in ('open', 'done')),
+  created_at timestamptz not null default now()
+);
+create index plan_requests_status_idx on public.plan_requests (status, created_at desc);
+create index plan_requests_user_idx on public.plan_requests (user_id, created_at desc);
+create unique index plan_requests_one_open on public.plan_requests (user_id, plan) where status = 'open';
+
+alter table public.plan_requests enable row level security;
+create policy plan_requests_insert_own on public.plan_requests for insert to authenticated
+  with check (user_id = auth.uid() and status = 'open' and not public.is_suspended());
+create policy plan_requests_read on public.plan_requests for select to authenticated
+  using (user_id = auth.uid() or public.is_admin());
+
+revoke all on public.plan_requests from anon, authenticated;
+grant select on public.plan_requests to authenticated;
+grant insert (plan, message) on public.plan_requests to authenticated;
+
+create or replace function public.admin_close_plan_request(p_request_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_admin uuid := public._require_admin();
+begin
+  update public.plan_requests set status = 'done' where id = p_request_id and status = 'open';
+  if not found then
+    raise exception 'Request not found or already closed' using errcode = 'P0002';
+  end if;
+  insert into public.admin_audit_log (admin_id, action, target_type, target_id)
+  values (v_admin, 'plan_request.close', 'plan_request', p_request_id);
+end;
+$$;
+revoke execute on function public.admin_close_plan_request(uuid) from public, anon;
+grant execute on function public.admin_close_plan_request(uuid) to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- Manual grants (early testers, manual payments).
+-- ---------------------------------------------------------------------------
+create or replace function public.admin_set_plan(p_user_id uuid, p_plan text, p_months integer, p_note text default null)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_admin uuid := public._require_admin();
+  v_end timestamptz;
+begin
+  if p_plan not in ('free', 'basic', 'pro') then
+    raise exception 'Choose free, basic or pro';
+  end if;
+  if p_plan <> 'free' and (p_months is null or p_months not between 1 and 36) then
+    raise exception 'Choose between 1 and 36 months';
+  end if;
+  if not exists (select 1 from public.profiles_public p where p.id = p_user_id) then
+    raise exception 'User not found' using errcode = 'P0002';
+  end if;
+  if p_plan = 'pro' and public._plan_of(p_user_id) <> 'pro' and public.pro_seats_left() <= 0 then
+    raise exception 'PRO_SEATS_FULL: All % Pro seats are taken.', public.pro_seat_limit();
+  end if;
+
+  v_end := case when p_plan = 'free' then null else now() + make_interval(months => p_months) end;
+
+  insert into public.entitlements (user_id, plan, status, current_period_end, provider_sub_id)
+  values (p_user_id, p_plan, 'active', v_end, null)
+  on conflict (user_id) do update
+    set plan = excluded.plan,
+        status = 'active',
+        current_period_end = excluded.current_period_end,
+        provider_sub_id = null;
+
+  update public.plan_requests
+     set status = 'done'
+   where user_id = p_user_id and status = 'open' and (p_plan = 'pro' or plan = p_plan);
+
+  insert into public.admin_audit_log (admin_id, action, target_type, target_id, note)
+  values (v_admin, 'plan.set', 'user', p_user_id,
+          left(p_plan || case when p_plan = 'free' then '' else ' for ' || p_months || ' months' end
+               || coalesce(': ' || nullif(trim(p_note), ''), ''), 2000));
+
+  perform public._notify(p_user_id, 'plan_changed',
+    case when p_plan = 'free' then 'Your plan is now Free' else 'Your ' || initcap(p_plan) || ' plan is active' end,
+    case when p_plan = 'free' then 'Paid features are switched off. Your data and leases are unchanged.'
+         else 'Active until ' || to_char(v_end, 'FMDD Mon YYYY') || '.' end,
+    '/settings');
+
+  perform public.enforce_plan_expiry(p_user_id);
+end;
+$$;
+revoke execute on function public.admin_set_plan(uuid, text, integer, text) from public, anon;
+grant execute on function public.admin_set_plan(uuid, text, integer, text) to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- Payment webhook inbox. Written only by the billing-webhook Edge Function (service
+-- role); the primary key de-duplicates provider retries.
+-- ---------------------------------------------------------------------------
+create table public.webhook_events (
+  provider text not null check (char_length(provider) between 1 and 40),
+  event_id text not null check (char_length(event_id) between 1 and 200),
+  received_at timestamptz not null default now(),
+  payload jsonb not null,
+  processed_at timestamptz,
+  primary key (provider, event_id)
+);
+alter table public.webhook_events enable row level security;
+revoke all on public.webhook_events from anon, authenticated;
+grant select, insert, update on public.webhook_events to service_role;
+
+-- ===== 20261208000500_handles_and_limits.sql =====
+-- DLE — public handles, profile column privacy and rate limits.
+--
+--   * profiles_public.handle: unique public URL name (/u/<handle>), 3-24 of [a-z0-9_],
+--     not reserved. New members get 'user' + the first 8 hex characters of their id.
+--     Members change it with set_handle(), at most once every 30 days; released handles
+--     stay reserved for 30 days (handle_history) so old links cannot be hijacked.
+--   * Anonymous and signed-in clients may read only the public columns of
+--     profiles_public. A member reads their own full row through my_profile; admins
+--     read everyone's through admin_profiles.
+--   * Rate limits, counted in Postgres: 10 applications, 10 reports and 5 plan requests
+--     per day; 3 handle changes per 30 days.
+
+-- ---------------------------------------------------------------------------
+-- Handles
+-- ---------------------------------------------------------------------------
+create or replace function public.is_reserved_handle(p_handle text)
+returns boolean
+language sql
+immutable
+parallel safe
+set search_path = ''
+as $$
+  select lower(coalesce(p_handle, '')) = any (array[
+    'admin', 'api', 'auth', 'dashboard', 'settings', 'pricing', 'explore', 'login', 'signup',
+    'dle', 'support', 'help', 'about', 'terms', 'privacy', 'u', 'p', 'www', 'mail', 'root',
+    'system', 'null', 'undefined'
+  ]::text[]);
+$$;
+grant execute on function public.is_reserved_handle(text) to anon, authenticated;
+
+alter table public.profiles_public
+  add column handle text,
+  add column handle_changed_at timestamptz;
+
+-- Existing members: 'user' + first 8 hex characters of the id; on the (unlikely) clash
+-- of two ids sharing that prefix, later members get 16 characters instead.
+with ranked as (
+  select id,
+         row_number() over (partition by left(replace(id::text, '-', ''), 8) order by created_at, id) as n
+    from public.profiles_public
+)
+update public.profiles_public p
+   set handle = 'user' || left(replace(p.id::text, '-', ''), case when r.n = 1 then 8 else 16 end)
+  from ranked r
+ where r.id = p.id;
+
+alter table public.profiles_public
+  alter column handle set not null,
+  add constraint profiles_public_handle_format check (handle ~ '^[a-z0-9_]{3,24}$'),
+  add constraint profiles_public_handle_not_reserved check (not public.is_reserved_handle(handle));
+create unique index profiles_public_handle_key on public.profiles_public (lower(handle));
+
+create table public.handle_history (
+  id uuid primary key default gen_random_uuid(),
+  handle text not null,
+  user_id uuid not null references auth.users (id) on delete cascade,
+  released_at timestamptz not null default now(),
+  reserved_until timestamptz not null default now() + interval '30 days'
+);
+create index handle_history_handle_idx on public.handle_history (lower(handle), reserved_until desc);
+create index handle_history_user_idx on public.handle_history (user_id, released_at desc);
+alter table public.handle_history enable row level security;
+revoke all on public.handle_history from anon, authenticated;
+
+-- New members also get their handle in the same transaction as the auth.users insert.
+create or replace function public.handle_new_user()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_name text := nullif(trim(left(coalesce(
+    new.raw_user_meta_data ->> 'full_name', new.raw_user_meta_data ->> 'name', ''), 120)), '');
+  v_hex text := replace(new.id::text, '-', '');
+  v_handle text := 'user' || left(v_hex, 8);
+begin
+  if exists (select 1 from public.profiles_public p where lower(p.handle) = v_handle)
+     or exists (select 1 from public.handle_history h where lower(h.handle) = v_handle and h.reserved_until > now()) then
+    v_handle := 'user' || left(v_hex, 16);
+  end if;
+
+  insert into public.profiles_public (id, display_name, handle)
+  values (new.id, 'user_' || left(new.id::text, 8), v_handle);
+
+  insert into public.profiles_private (id, email, legal_name)
+  values (new.id, new.email, v_name);
+
+  insert into public.entitlements (user_id, plan, status)
+  values (new.id, 'free', 'active');
+
+  insert into public.operator_prefs (user_id)
+  values (new.id);
+
+  return new;
+end;
+$$;
+
+-- ---------------------------------------------------------------------------
+-- Rate limits
+-- ---------------------------------------------------------------------------
+-- Rows a member created in a table within a time window. Internal only.
+create or replace function public._count_recent(p_table regclass, p_user_column name, p_user_id uuid, p_window interval)
+returns bigint
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_count bigint;
+  v_time_column name := case when p_table = 'public.handle_history'::regclass then 'released_at' else 'created_at' end;
+begin
+  execute format('select count(*) from %s where %I = $1 and %I > now() - $2', p_table, p_user_column, v_time_column)
+    into v_count
+    using p_user_id, p_window;
+  return v_count;
+end;
+$$;
+revoke execute on function public._count_recent(regclass, name, uuid, interval) from public, anon, authenticated;
+
+create or replace function public._enforce_rate_limit(
+  p_table regclass, p_user_column name, p_user_id uuid, p_window interval, p_max integer, p_message text
+) returns void
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if public._count_recent(p_table, p_user_column, p_user_id, p_window) >= p_max then
+    raise exception 'RATE_LIMITED: %', p_message using errcode = 'P0001';
+  end if;
+end;
+$$;
+revoke execute on function public._enforce_rate_limit(regclass, name, uuid, interval, integer, text)
+  from public, anon, authenticated;
+
+create or replace function public.rate_limit_applications()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  perform public._enforce_rate_limit('public.applications', 'operator_id', new.operator_id, interval '1 day', 10,
+    'You can send up to 10 applications a day. Please try again tomorrow.');
+  return new;
+end;
+$$;
+revoke execute on function public.rate_limit_applications() from public;
+create trigger applications_rate_limit before insert on public.applications
+  for each row execute function public.rate_limit_applications();
+
+create or replace function public.rate_limit_reports()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  perform public._enforce_rate_limit('public.reports', 'reporter_id', new.reporter_id, interval '1 day', 10,
+    'You can send up to 10 reports a day. Please try again tomorrow.');
+  return new;
+end;
+$$;
+revoke execute on function public.rate_limit_reports() from public;
+create trigger reports_rate_limit before insert on public.reports
+  for each row execute function public.rate_limit_reports();
+
+create or replace function public.rate_limit_plan_requests()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  perform public._enforce_rate_limit('public.plan_requests', 'user_id', new.user_id, interval '1 day', 5,
+    'You can send up to 5 plan requests a day. Please try again tomorrow.');
+  return new;
+end;
+$$;
+revoke execute on function public.rate_limit_plan_requests() from public;
+create trigger plan_requests_rate_limit before insert on public.plan_requests
+  for each row execute function public.rate_limit_plan_requests();
+
+-- ---------------------------------------------------------------------------
+-- Changing a handle
+-- ---------------------------------------------------------------------------
+create or replace function public.set_handle(p_handle text)
+returns text
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := public._require_user();
+  v_new text := lower(trim(coalesce(p_handle, '')));
+  v_profile public.profiles_public;
+begin
+  if v_new !~ '^[a-z0-9_]{3,24}$' then
+    raise exception 'HANDLE_INVALID: Use 3 to 24 lowercase letters, numbers or underscores.' using errcode = 'P0001';
+  end if;
+  if public.is_reserved_handle(v_new) then
+    raise exception 'HANDLE_RESERVED: That handle is reserved. Choose another.' using errcode = 'P0001';
+  end if;
+
+  select * into v_profile from public.profiles_public where id = v_uid for update;
+  if v_profile.handle = v_new then
+    return v_new;
+  end if;
+  if v_profile.handle_changed_at is not null and v_profile.handle_changed_at > now() - interval '30 days' then
+    raise exception 'HANDLE_TOO_SOON: You can change your handle again on %.',
+      to_char(v_profile.handle_changed_at + interval '30 days', 'FMDD Mon YYYY') using errcode = 'P0001';
+  end if;
+  perform public._enforce_rate_limit('public.handle_history', 'user_id', v_uid, interval '30 days', 3,
+    'You can change your handle up to 3 times in 30 days.');
+
+  if exists (select 1 from public.profiles_public p where lower(p.handle) = v_new and p.id <> v_uid)
+     or exists (
+       select 1 from public.handle_history h
+        where lower(h.handle) = v_new and h.reserved_until > now() and h.user_id <> v_uid
+     ) then
+    raise exception 'HANDLE_TAKEN: That handle is taken. Choose another.' using errcode = 'P0001';
+  end if;
+
+  insert into public.handle_history (handle, user_id) values (v_profile.handle, v_uid);
+  begin
+    update public.profiles_public set handle = v_new, handle_changed_at = now() where id = v_uid;
+  exception when unique_violation then
+    raise exception 'HANDLE_TAKEN: That handle is taken. Choose another.' using errcode = 'P0001';
+  end;
+  return v_new;
+end;
+$$;
+revoke execute on function public.set_handle(text) from public, anon;
+grant execute on function public.set_handle(text) to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- Public profile page (/u/<handle>). Unknown and suspended handles return nothing.
+-- ---------------------------------------------------------------------------
+create or replace function public.get_public_profile(p_handle text)
+returns table (
+  id uuid,
+  handle text,
+  display_name text,
+  headline text,
+  bio text,
+  avatar_url text,
+  website_url text,
+  niches text[],
+  is_creator boolean,
+  is_operator boolean,
+  created_at timestamptz,
+  is_pro boolean
+)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select p.id, p.handle, p.display_name, p.headline, p.bio, p.avatar_url, p.website_url, p.niches,
+         p.is_creator, p.is_operator, p.created_at, public._plan_of(p.id) = 'pro'
+    from public.profiles_public p
+   where lower(p.handle) = lower(trim(coalesce(p_handle, '')))
+     and p.suspended_at is null;
+$$;
+revoke execute on function public.get_public_profile(text) from public;
+grant execute on function public.get_public_profile(text) to anon, authenticated;
+
+-- ---------------------------------------------------------------------------
+-- Column privacy for profiles_public
+-- ---------------------------------------------------------------------------
+revoke select on public.profiles_public from anon, authenticated;
+grant select (id, handle, display_name, headline, bio, avatar_url, website_url, niches, is_creator, is_operator, created_at)
+  on public.profiles_public to anon, authenticated;
+
+-- A member's own full row. Runs as the view owner, filtered to the caller.
+create view public.my_profile with (security_invoker = false) as
+  select * from public.profiles_public where id = auth.uid();
+revoke all on public.my_profile from public, anon, authenticated;
+grant select on public.my_profile to authenticated;
+
+-- Every member's full row, for the admin console only.
+create view public.admin_profiles with (security_invoker = false) as
+  select * from public.profiles_public where public.is_admin();
+revoke all on public.admin_profiles from public, anon, authenticated;
+grant select on public.admin_profiles to authenticated;

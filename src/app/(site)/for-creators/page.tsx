@@ -27,7 +27,7 @@ export default function ForCreatorsPage() {
       <ContentSection eyebrow="What you get" title="Control over who runs your product, and how.">
         <ul className="grid gap-4 md:grid-cols-2">
           {[
-            "Free listings during launch. No subscription is required.",
+            "Free to browse. Plans from $29/month to make deals.",
             "You review every application and choose the operator.",
             "You set the price, durations and what the operator is responsible for.",
             "Your ownership evidence stays private. Only reviewers see it.",

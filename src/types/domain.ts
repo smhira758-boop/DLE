@@ -35,9 +35,14 @@ export type ReportReason =
   | "other";
 export type ReportStatus = "open" | "reviewing" | "resolved" | "dismissed";
 
-/** public.profiles_public: visible to everyone. Never holds contact details or real names. */
+/**
+ * public.profiles_public. Never holds contact details or real names. Anonymous and other
+ * members read only PUBLIC_PROFILE_COLUMNS; the member's own full row comes from my_profile.
+ */
 export interface Profile {
   id: string;
+  handle: string;
+  handle_changed_at: string | null;
   display_name: string;
   headline: string | null;
   bio: string | null;

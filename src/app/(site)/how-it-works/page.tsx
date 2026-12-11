@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { CtaBand, ContentHero, ContentSection, NumberedSteps } from "@/components/layout/content-page";
 import { LinkButton } from "@/components/ui/button";
+import { getSessionUser } from "@/lib/auth/session";
 import { PRICING_MODEL_DESCRIPTIONS, PRICING_MODEL_LABELS } from "@/lib/labels";
 
 export const metadata: Metadata = {
@@ -19,7 +20,8 @@ const lifecycle = [
   { title: "Operate, then renew, end or negotiate a sale", body: "The record stays active for the agreed term. At the end it can be marked complete or terminated. Any sale of the project is negotiated separately." },
 ];
 
-export default function HowItWorksPage() {
+export default async function HowItWorksPage() {
+  const user = await getSessionUser();
   return (
     <>
       <ContentHero
@@ -63,7 +65,7 @@ export default function HowItWorksPage() {
         </ul>
       </ContentSection>
 
-      <CtaBand title="Ready to take a look?" primary={{ href: "/marketplace", label: "Explore projects" }} secondary={{ href: "/auth/sign-up", label: "Create an account" }} />
+      <CtaBand title="Ready to take a look?" primary={{ href: "/marketplace", label: "Explore projects" }} secondary={user ? { href: "/dashboard", label: "Go to dashboard" } : { href: "/auth/sign-up", label: "Create an account" }} />
     </>
   );
 }

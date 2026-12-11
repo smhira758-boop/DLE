@@ -9,27 +9,45 @@ import type {
   Project,
   ProjectEvidence,
   ProjectMedia,
+  MetricEvidence,
+  MetricKey,
   ProjectMetric,
   ProjectReview,
 } from "@/types/domain";
 
+/** Which metrics a listing reports and their evidence status. Public, without values. */
+export interface MetricFlag {
+  metric: MetricKey;
+  evidence_status: MetricEvidence;
+}
+
 export interface ProjectBundle {
   project: Project;
   media: ProjectMedia[];
+  /** Values the viewer may read (owner, admins, parties to a deal, Basic and Pro members). */
   metrics: ProjectMetric[];
+  metricFlags: MetricFlag[];
   terms: LeaseTerms | null;
-  creator: Pick<Profile, "id" | "display_name" | "headline" | "bio" | "website_url" | "created_at"> | null;
+  creator: Pick<Profile, "id" | "handle" | "display_name" | "headline" | "bio" | "website_url" | "created_at"> | null;
   creatorPublishedCount: number;
 }
 
 async function loadBundle(supabase: Awaited<ReturnType<typeof createClient>>, project: Project): Promise<ProjectBundle> {
-  const [media, metrics, terms, creator, published] = await Promise.all([
+  const { data: auth } = await supabase.auth.getClaims();
+  const signedIn = Boolean(auth?.claims?.sub);
+  const [media, metrics, flags, terms, creator, published] = await Promise.all([
     supabase.from("project_media").select("*").eq("project_id", project.id).order("sort_order").order("created_at"),
-    supabase.from("project_metrics").select("*").eq("project_id", project.id),
+    // Anonymous visitors cannot read values at all; RLS decides for everyone else.
+    signedIn
+      ? supabase.from("project_metrics").select("*").eq("project_id", project.id)
+      : Promise.resolve({ data: [] as ProjectMetric[] }),
+    project.status === "published"
+      ? supabase.rpc("listing_metric_flags", { p_project_id: project.id })
+      : Promise.resolve({ data: [] as MetricFlag[] }),
     supabase.from("lease_terms").select("*").eq("project_id", project.id).maybeSingle(),
     supabase
       .from("profiles_public")
-      .select("id, display_name, headline, bio, website_url, created_at")
+      .select("id, handle, display_name, headline, bio, website_url, created_at")
       .eq("id", project.creator_id)
       .maybeSingle(),
     supabase
@@ -42,6 +60,7 @@ async function loadBundle(supabase: Awaited<ReturnType<typeof createClient>>, pr
     project,
     media: (media.data ?? []) as ProjectMedia[],
     metrics: (metrics.data ?? []) as ProjectMetric[],
+    metricFlags: (flags.data ?? []) as MetricFlag[],
     terms: (terms.data as LeaseTerms | null) ?? null,
     creator: (creator.data as ProjectBundle["creator"]) ?? null,
     creatorPublishedCount: published.count ?? 0,

@@ -352,3 +352,19 @@ function RadioRow({
     </label>
   );
 }
+
+/** Marketplace page heading, shared with the route's loading state so it appears instantly. */
+export function MarketplaceHeader() {
+  return (
+    <header className="max-w-3xl pb-8">
+      <p className="eyebrow">Marketplace</p>
+      <h1 className="mt-2 text-[28px] leading-tight font-semibold tracking-tight text-ink sm:text-[32px]">
+        Explore projects to operate
+      </h1>
+      <p className="mt-2 max-w-2xl text-[15px] leading-relaxed text-muted">
+        Every listing has been reviewed before publication. Figures marked creator reported have not been independently
+        checked.
+      </p>
+    </header>
+  );
+}

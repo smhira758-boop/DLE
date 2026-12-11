@@ -5,6 +5,8 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/field";
 import type { ActionState } from "@/lib/actions";
+import { UpgradeDialog } from "@/components/plans/upgrade-dialog";
+import type { PaidPlan } from "@/lib/plans";
 
 type Variant = "primary" | "brand" | "secondary" | "ghost" | "danger" | "subtle";
 
@@ -49,6 +51,7 @@ export function ConfirmAction({
   const [pending, startTransition] = useTransition();
   const [value, setValue] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [upgrade, setUpgrade] = useState<PaidPlan | null>(null);
   const id = useId();
 
   const run = () => {
@@ -65,6 +68,9 @@ export function ConfirmAction({
           dialogRef.current?.close();
           setValue("");
           setError(null);
+        } else if (result.upgrade) {
+          dialogRef.current?.close();
+          setUpgrade(result.upgrade);
         } else {
           setError(result.message ?? "That did not work.");
           toast.error(result.message ?? "That did not work.");
@@ -79,6 +85,7 @@ export function ConfirmAction({
 
   return (
     <>
+      {upgrade ? <UpgradeDialog open onClose={() => setUpgrade(null)} plan={upgrade} /> : null}
       <Button
         variant={variant}
         size={size}

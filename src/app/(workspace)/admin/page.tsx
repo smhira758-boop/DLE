@@ -40,6 +40,7 @@ export default async function AdminOverviewPage() {
                       <span className="block truncate text-sm font-medium text-ink">{p.title}</span>
                       <span className="block text-xs text-muted">
                         {p.creator?.display_name || "Creator"} · submitted {formatDate(p.submitted_at)}
+                        {p.creator_is_pro ? " · Pro, priority review" : ""}
                       </span>
                     </span>
                     <ArrowUpRight className="size-4 shrink-0 text-muted" />

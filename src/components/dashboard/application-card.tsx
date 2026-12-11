@@ -42,7 +42,7 @@ export function ReceivedApplicationCard({ app, leaseId }: { app: ApplicationRow;
   return (
     <article className="rounded-[var(--radius-card)] border border-line bg-surface shadow-[var(--shadow-card)]">
       <header className="flex flex-wrap items-start gap-4 border-b border-line px-5 py-4 sm:px-6">
-        <Avatar name={app.operator?.display_name} size="lg" />
+        <Avatar name={app.operator?.display_name} id={app.operator?.id} size="lg" />
         <div className="min-w-0 flex-1">
           <h3 className="font-semibold text-ink">{app.operator?.display_name || "Operator"}</h3>
           {app.operator?.headline ? <p className="text-sm text-muted">{app.operator.headline}</p> : null}

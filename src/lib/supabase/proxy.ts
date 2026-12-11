@@ -1,15 +1,39 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { getSupabaseEnv } from "@/lib/env";
+import { buildCsp, createNonce } from "@/lib/security/csp";
 import type { Database } from "@/types/database";
 
-const PROTECTED_PREFIXES = ["/creator", "/operator", "/leases", "/admin", "/settings", "/notifications", "/onboarding"];
+const PROTECTED_PREFIXES = ["/dashboard", "/creator", "/operator", "/leases", "/admin", "/settings", "/notifications", "/onboarding"];
 
-/** Refreshes the Supabase session cookie and redirects anonymous visitors away from private areas. */
+/**
+ * Runs before every page: sets a fresh CSP nonce, refreshes the Supabase session
+ * cookie and redirects anonymous visitors away from private areas. Admin pages are
+ * checked again on the server (requireAdmin) and by the database (is_admin()).
+ */
 export async function updateSession(request: NextRequest) {
-  let response = NextResponse.next({ request });
   const env = getSupabaseEnv();
-  if (!env) return response;
+  const nonce = createNonce();
+  const csp = buildCsp(nonce, {
+    supabaseUrl: env?.url ?? null,
+    dev: process.env.NODE_ENV === "development",
+    https: request.nextUrl.protocol === "https:",
+  });
+
+  // Next.js reads the nonce from the request's CSP header and applies it to its scripts.
+  const forward = () => {
+    const headers = new Headers(request.headers);
+    headers.set("x-nonce", nonce);
+    headers.set("content-security-policy", csp);
+    return NextResponse.next({ request: { headers } });
+  };
+  const withCsp = (response: NextResponse) => {
+    response.headers.set("content-security-policy", csp);
+    return response;
+  };
+
+  let response = forward();
+  if (!env) return withCsp(response);
 
   const supabase = createServerClient<Database>(env.url, env.anonKey, {
     cookies: {
@@ -18,7 +42,7 @@ export async function updateSession(request: NextRequest) {
       },
       setAll(cookiesToSet) {
         cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value));
-        response = NextResponse.next({ request });
+        response = forward();
         cookiesToSet.forEach(({ name, value, options }) => response.cookies.set(name, value, options));
       },
     },
@@ -35,8 +59,8 @@ export async function updateSession(request: NextRequest) {
     url.search = `?next=${encodeURIComponent(pathname + search)}`;
     const redirect = NextResponse.redirect(url);
     response.cookies.getAll().forEach((c) => redirect.cookies.set(c));
-    return redirect;
+    return withCsp(redirect);
   }
 
-  return response;
+  return withCsp(response);
 }

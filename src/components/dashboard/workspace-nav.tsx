@@ -3,11 +3,14 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  Bell,
   Bookmark,
+  CreditCard,
   FileWarning,
   FolderKanban,
   Handshake,
   Inbox,
+  MailOpen,
   LayoutDashboard,
   ListChecks,
   Users,
@@ -23,6 +26,9 @@ const ICONS = {
   moderation: ListChecks,
   reports: FileWarning,
   users: Users,
+  received: MailOpen,
+  notifications: Bell,
+  plans: CreditCard,
 } as const;
 
 export interface WorkspaceNavItem {

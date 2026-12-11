@@ -110,14 +110,14 @@ export default async function LeaseWorkspacePage({ params, searchParams }: PageP
 
   return (
     <div className="container-page py-8 lg:py-10">
-      <Link href={role === "creator" ? "/creator/leases" : role === "operator" ? "/operator/leases" : "/admin"} className="inline-flex items-center gap-1 text-sm text-muted hover:text-ink">
+      <Link href={role === "creator" || role === "operator" ? "/dashboard/leases" : "/admin"} className="inline-flex items-center gap-1 text-sm text-muted hover:text-ink">
         <ChevronLeft className="size-4" /> Lease records
       </Link>
 
       <header className="mt-4 flex flex-wrap items-end justify-between gap-6 border-b border-line pb-8">
         <div className="min-w-0">
           <p className="eyebrow">Lease workspace</p>
-          <h1 className="mt-2 text-[30px] leading-tight font-semibold tracking-tight text-ink sm:text-[38px]">
+          <h1 className="mt-2 text-[30px] leading-tight font-semibold tracking-tight text-ink sm:text-[32px]">
             {project?.title ?? terms.project_title ?? "Lease record"}
           </h1>
           <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-3 text-sm">
@@ -126,11 +126,11 @@ export default async function LeaseWorkspacePage({ params, searchParams }: PageP
               { label: "Operator", person: operator, me: role === "operator" },
             ].map((p) => (
               <div key={p.label} className="flex items-center gap-2.5">
-                <Avatar name={p.person?.display_name} size="sm" />
+                <Avatar name={p.person?.display_name} id={p.person?.id} size="sm" />
                 <span>
                   <span className="text-muted">{p.label}: </span>
                   <span className="font-medium text-ink">{p.person?.display_name || "—"}</span>
-                  {p.me ? <span className="ml-1.5 rounded-full bg-mist px-2 py-0.5 text-[11px] text-ink-soft">You</span> : null}
+                  {p.me ? <span className="ml-1.5 rounded-full bg-mist px-2 py-0.5 text-[13px] text-ink-soft">You</span> : null}
                 </span>
               </div>
             ))}

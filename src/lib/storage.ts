@@ -66,3 +66,10 @@ export function publicMediaUrl(path: string | null | undefined) {
     .map(encodeURIComponent)
     .join("/")}`;
 }
+
+/** The MIME type implied by an object path's extension (the path is built by buildObjectPath). */
+export function mimeFromPath(path: string): string | null {
+  const ext = path.split(".").pop()?.toLowerCase();
+  const entry = Object.entries(EXTENSIONS).find(([, e]) => e === ext);
+  return entry ? entry[0] : null;
+}

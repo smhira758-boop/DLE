@@ -9,10 +9,10 @@ import { buttonClasses } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 export interface MenuUser {
+  id: string;
   name: string;
   email: string | null;
   isAdmin: boolean;
-  home: string;
 }
 
 function isActive(pathname: string, href: string) {
@@ -40,7 +40,7 @@ export function MainNavLinks() {
   );
 }
 
-export function MobileNav({ user, unread }: { user: MenuUser | null; unread: number }) {
+export function MobileNav({ user }: { user: MenuUser | null }) {
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
 
@@ -92,11 +92,16 @@ export function MobileNav({ user, unread }: { user: MenuUser | null; unread: num
             ))}
             {user ? (
               <>
-                <Link href={user.home} className="border-b border-line py-4 text-lg font-medium text-ink">
-                  Workspace
+                {user.isAdmin ? (
+                  <Link href="/admin" className="border-b border-line py-4 text-lg font-medium text-ink">
+                    Administration
+                  </Link>
+                ) : null}
+                <Link href="/dashboard" className="border-b border-line py-4 text-lg font-medium text-ink">
+                  Dashboard
                 </Link>
                 <Link href="/notifications" className="border-b border-line py-4 text-lg font-medium text-ink">
-                  Notifications{unread ? <span className="ml-2 text-sm text-muted">({unread} unread)</span> : null}
+                  Notifications
                 </Link>
                 <Link href="/settings" className="border-b border-line py-4 text-lg font-medium text-ink">
                   Settings

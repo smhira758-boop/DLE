@@ -4,15 +4,28 @@ import { publicMediaUrl } from "@/lib/storage";
 import { cn } from "@/lib/utils";
 import type { ProjectCategory } from "@/types/domain";
 
-const palettes: Record<ProjectCategory, { bg: string; plot: string; ink: string; Icon: typeof AppWindow }> = {
-  saas: { bg: "bg-amalfi-soft", plot: "bg-amalfi", ink: "text-white", Icon: Boxes },
-  web_app: { bg: "bg-cream-soft", plot: "bg-[#f3d77a]", ink: "text-ink", Icon: AppWindow },
-  tool: { bg: "bg-sea-soft", plot: "bg-sea", ink: "text-ink", Icon: Wrench },
+/** Category colour, as a gradient, plus the category icon. */
+const covers: Record<ProjectCategory, { gradient: string; ink: string; Icon: typeof AppWindow }> = {
+  saas: {
+    gradient: "linear-gradient(135deg, var(--color-amalfi) 0%, var(--color-navy) 100%)",
+    ink: "text-white",
+    Icon: Boxes,
+  },
+  web_app: {
+    gradient: "linear-gradient(135deg, var(--color-cream-soft) 0%, var(--color-cream) 55%, var(--color-citrus) 140%)",
+    ink: "text-navy",
+    Icon: AppWindow,
+  },
+  tool: {
+    gradient: "linear-gradient(135deg, var(--color-sea-soft) 0%, var(--color-sea) 100%)",
+    ink: "text-navy",
+    Icon: Wrench,
+  },
 };
 
 /**
  * Listing cover. Uses the creator's first screenshot when there is one;
- * otherwise a typographic cover (never a stand-in "screenshot").
+ * otherwise a gradient in the category colour with the category icon (never a stand-in "screenshot").
  */
 export function ProjectCover({
   title,
@@ -46,24 +59,12 @@ export function ProjectCover({
     );
   }
 
-  const p = palettes[category ?? "saas"];
-  const letters = title
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((w) => w[0])
-    .join("")
-    .toUpperCase();
-
+  const cover = covers[category ?? "saas"];
   return (
-    <div className={cn("relative overflow-hidden", p.bg, className)} aria-hidden>
-      <div className="grid-paper absolute inset-0 opacity-70" />
+    <div className={cn("relative overflow-hidden", className)} style={{ backgroundImage: cover.gradient }} aria-hidden>
+      <div className="grid-paper absolute inset-0 opacity-25 mix-blend-overlay" />
       <div className="absolute inset-0 flex items-center justify-center">
-        <div className={cn("relative flex size-[38%] max-h-28 min-h-16 items-center justify-center rounded-[22%]", p.plot)}>
-          <span className={cn("text-[clamp(1.25rem,3.2vw,2.5rem)] font-semibold tracking-tight", p.ink)}>{letters}</span>
-          <span className="absolute -right-2 -bottom-2 flex size-8 items-center justify-center rounded-full border border-line bg-surface text-ink-soft shadow-[var(--shadow-card)]">
-            <p.Icon className="size-4" />
-          </span>
-        </div>
+        <cover.Icon className={cn("size-[34%] max-h-24 min-h-12 opacity-90", cover.ink)} strokeWidth={1.5} />
       </div>
     </div>
   );

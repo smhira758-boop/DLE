@@ -161,10 +161,18 @@ const hoursField = optionalNumber({ min: 1, max: 80, label: "Hours per week" }).
 );
 const budgetField = optionalNumber({ min: 0, max: 10_000_000, label: "Monthly budget" });
 
+/** Public display name: a handle or first name. Shown to everyone. */
+const displayNameField = requiredText(2, 40, "Display name").refine(
+  (v) => !v.includes("@"),
+  "Use a handle or first name, not an email address",
+);
+
+export const displayNameSchema = z.object({ display_name: displayNameField });
+
 /** Public profile (profiles_public). Shown to everyone, so no real names or contact details. */
 export const profileSchema = z
   .object({
-    display_name: requiredText(2, 40, "Display name"),
+    display_name: displayNameField,
     headline: optionalText(160),
     bio: optionalText(2000),
     website_url: optionalUrl,
@@ -417,3 +425,35 @@ export const reportSchema = z.object({
 });
 
 export const uuidSchema = z.uuid("Invalid identifier");
+
+// ---------------------------------------------------------------------------
+// Plans and handles
+// ---------------------------------------------------------------------------
+export const RESERVED_HANDLES = [
+  "admin", "api", "auth", "dashboard", "settings", "pricing", "explore", "login", "signup",
+  "dle", "support", "help", "about", "terms", "privacy", "u", "p", "www", "mail", "root",
+  "system", "null", "undefined",
+] as const;
+
+export const handleSchema = z.object({
+  handle: z
+    .string({ error: "Handle is required" })
+    .trim()
+    .toLowerCase()
+    .regex(/^[a-z0-9_]{3,24}$/, "Use 3 to 24 lowercase letters, numbers or underscores")
+    .refine((v) => !(RESERVED_HANDLES as readonly string[]).includes(v), "That handle is reserved. Choose another."),
+});
+
+export const planRequestSchema = z.object({
+  plan: z.enum(["basic", "pro"], { error: "Choose Basic or Pro" }),
+  message: optionalText(1000),
+});
+
+export const adminSetPlanSchema = z
+  .object({
+    user_id: z.uuid("Choose a member"),
+    plan: z.enum(["free", "basic", "pro"], { error: "Choose a plan" }),
+    months: z.coerce.number().int().min(1, "At least 1 month").max(36, "At most 36 months").optional(),
+    note: optionalText(500),
+  })
+  .refine((v) => v.plan === "free" || v.months !== undefined, { path: ["months"], message: "Choose how many months" });

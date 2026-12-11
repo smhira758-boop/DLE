@@ -2,6 +2,14 @@
  * Central brand and navigation configuration. The product name is a working
  * name: change NEXT_PUBLIC_BRAND_NAME (or the fallback here) to rebrand.
  */
+export const PRICING_SUMMARY = "Free to browse. Plans from $29/month to make deals.";
+
+function contactEmail(value: string | undefined): string | null {
+  const email = value?.trim();
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || /@example\.(com|org|net)$/i.test(email)) return null;
+  return email;
+}
+
 export const siteConfig = {
   name: process.env.NEXT_PUBLIC_BRAND_NAME || "DLE",
   shortName: "DLE",
@@ -10,7 +18,8 @@ export const siteConfig = {
   description:
     "A marketplace where creators list digital projects they own and operators discover opportunities to lease, operate and grow them.",
   url: (process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000").replace(/\/$/, ""),
-  contactEmail: process.env.NEXT_PUBLIC_CONTACT_EMAIL || "hello@example.com",
+  /** Public contact address, or null when unset (placeholder example.* addresses count as unset). */
+  contactEmail: contactEmail(process.env.NEXT_PUBLIC_CONTACT_EMAIL),
   showDemoData: process.env.NEXT_PUBLIC_SHOW_DEMO_DATA === "true",
   /** Show "Continue with Google". Turn on only after enabling Google in Supabase (Auth → Providers). */
   googleAuth: process.env.NEXT_PUBLIC_GOOGLE_AUTH === "true",
@@ -46,6 +55,7 @@ export const mainNav = [
   { href: "/how-it-works", label: "How it works" },
   { href: "/for-creators", label: "For creators" },
   { href: "/for-operators", label: "For operators" },
+  { href: "/pricing", label: "Pricing" },
 ] as const;
 
 export const footerNav = [
@@ -71,6 +81,7 @@ export const footerNav = [
     title: "Platform",
     links: [
       { href: "/how-it-works", label: "How it works" },
+      { href: "/pricing", label: "Pricing" },
       { href: "/trust", label: "Trust & review" },
       { href: "/legal/terms", label: "Terms" },
       { href: "/legal/privacy", label: "Privacy" },

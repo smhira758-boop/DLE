@@ -55,7 +55,9 @@ export default async function AdminProjectsPage({ searchParams }: PageProps<"/ad
                       {p.is_demo ? <DemoBadge /> : null}
                     </span>
                   </td>
-                  <td className="mt-1 block text-ink-soft md:mt-0 md:table-cell md:px-5 md:py-4">{p.creator?.display_name || "—"}</td>
+                  <td className="mt-1 block text-ink-soft md:mt-0 md:table-cell md:px-5 md:py-4">{p.creator?.display_name || "—"}
+                    {p.creator_is_pro ? <span className="ml-2 rounded-full bg-navy px-2 py-0.5 text-[13px] font-medium text-cream">Pro</span> : null}
+                  </td>
                   <td className="mt-2 block md:mt-0 md:table-cell md:px-5 md:py-4">
                     <ProjectStatusBadge status={p.status} />
                   </td>

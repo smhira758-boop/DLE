@@ -36,7 +36,7 @@ export function WizardNav({
           const marker = (
             <span
               className={cn(
-                "flex size-6 shrink-0 items-center justify-center rounded-full border text-[11px] font-medium",
+                "flex size-6 shrink-0 items-center justify-center rounded-full border text-[13px] font-medium",
                 state === "complete" && !isCurrent && "border-success/30 bg-success-soft text-success",
                 isCurrent && "border-amalfi bg-amalfi text-white",
                 !isCurrent && state !== "complete" && "border-line-strong bg-surface text-muted",
@@ -53,7 +53,7 @@ export function WizardNav({
                   <span className="lg:hidden">{step.short}</span>
                   <span className="hidden lg:inline">{step.label}</span>
                 </span>
-                {state === "optional" ? <span className="hidden text-[11px] text-muted lg:block">Optional</span> : null}
+                {state === "optional" ? <span className="hidden text-[13px] text-muted lg:block">Optional</span> : null}
               </span>
             </>
           );

@@ -7,17 +7,19 @@ export function SiteFooter() {
     <footer className="border-t border-line bg-surface">
       <div className="container-page grid gap-12 py-14 md:grid-cols-[1.4fr_repeat(3,1fr)]">
         <div className="max-w-sm space-y-4">
-          <Logo />
+          <Logo wordmark />
           <p className="text-[15px] font-medium text-ink">{siteConfig.tagline}</p>
           <p className="text-sm leading-relaxed text-muted">
             A marketplace for leasing and operating digital projects. Creators keep ownership; operators earn the right to
             run and grow what already exists.
           </p>
-          <p className="text-sm text-muted">
-            <a className="text-amalfi underline-offset-4 hover:underline" href={`mailto:${siteConfig.contactEmail}`}>
-              {siteConfig.contactEmail}
-            </a>
-          </p>
+          {siteConfig.contactEmail ? (
+            <p className="text-sm text-muted">
+              <a className="text-amalfi underline-offset-4 hover:underline" href={`mailto:${siteConfig.contactEmail}`}>
+                {siteConfig.contactEmail}
+              </a>
+            </p>
+          ) : null}
         </div>
         {footerNav.map((group) => (
           <div key={group.title}>

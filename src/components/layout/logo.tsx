@@ -29,19 +29,32 @@ export function LogoTile({ className }: { className?: string }) {
   );
 }
 
-/** Mark plus wordmark, linking home. */
-export function Logo({ className, inverted }: { className?: string; inverted?: boolean }) {
+/**
+ * Link home. The header shows only the "dle" mark (named "DLE" for screen readers);
+ * the footer passes `wordmark` to add the name beside it.
+ */
+export function Logo({
+  className,
+  inverted,
+  wordmark,
+  href = "/",
+}: {
+  className?: string;
+  inverted?: boolean;
+  wordmark?: boolean;
+  href?: string;
+}) {
   return (
-    <Link href="/" className={cn("inline-flex items-center gap-2.5 rounded-md", className)} aria-label={`${siteConfig.name} home`}>
+    <Link href={href} className={cn("inline-flex items-center gap-2.5 rounded-md", className)} aria-label={siteConfig.shortName}>
       <LogoMark tone={inverted ? "cream" : "navy"} className="h-[30px]" priority />
-      <span
-        className={cn(
-          "text-[12.5px] leading-none font-bold tracking-[-0.01em] uppercase",
-          inverted ? "text-white" : "text-navy",
-        )}
-      >
-        {siteConfig.name}
-      </span>
+      {wordmark ? (
+        <span
+          aria-hidden
+          className={cn("text-[13px] leading-none font-bold tracking-[-0.01em] uppercase", inverted ? "text-white" : "text-navy")}
+        >
+          {siteConfig.name}
+        </span>
+      ) : null}
     </Link>
   );
 }
